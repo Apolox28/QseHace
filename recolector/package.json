@@ -1,0 +1,12 @@
+{
+  "name": "qsehace-recolector",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node recolector.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
+  }
+}

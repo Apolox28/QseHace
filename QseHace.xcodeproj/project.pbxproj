@@ -1,0 +1,236 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		5E0000000000000000000011 /* comunas.json */ = {isa = PBXBuildFile; fileRef = 5E0000000000000000000009; };
+		5E0000000000000000000012 /* eventos.json */ = {isa = PBXBuildFile; fileRef = 5E0000000000000000000010; };
+		5E0000000000000000000009 /* comunas.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = comunas.json; sourceTree = "<group>"; };
+		5E0000000000000000000010 /* eventos.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = eventos.json; sourceTree = "<group>"; };
+		5E0000000000000000000004 /* QseHace.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QseHace.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5E0000000000000000000005 /* QseHaceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QseHaceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5E0000000000000000000006 /* QseHace */ = {isa = PBXFileSystemSynchronizedRootGroup; path = QseHace; sourceTree = "<group>"; };
+		5E0000000000000000000007 /* QseHaceTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = QseHaceTests; sourceTree = "<group>"; };
+		5E0000000000000000000002 = {
+			isa = PBXGroup;
+			children = (5E0000000000000000000006, 5E0000000000000000000007, 5E0000000000000000000008, 5E0000000000000000000003);
+			sourceTree = "<group>";
+		};
+		5E0000000000000000000008 = {
+			isa = PBXGroup;
+			children = (5E0000000000000000000009, 5E0000000000000000000010);
+			path = datos;
+			sourceTree = "<group>";
+		};
+		5E0000000000000000000003 = {
+			isa = PBXGroup;
+			children = (5E0000000000000000000004, 5E0000000000000000000005);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		5E0000000000000000000013 /* QseHace */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E0000000000000000000024;
+			buildPhases = (5E0000000000000000000015, 5E0000000000000000000016, 5E0000000000000000000017);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (5E0000000000000000000006);
+			name = QseHace;
+			productName = QseHace;
+			productReference = 5E0000000000000000000004;
+			productType = "com.apple.product-type.application";
+		};
+		5E0000000000000000000014 /* QseHaceTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E0000000000000000000025;
+			buildPhases = (5E0000000000000000000018, 5E0000000000000000000019, 5E0000000000000000000020);
+			buildRules = ();
+			dependencies = (5E0000000000000000000021);
+			fileSystemSynchronizedGroups = (5E0000000000000000000007);
+			name = QseHaceTests;
+			productName = QseHaceTests;
+			productReference = 5E0000000000000000000005;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		5E0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					5E0000000000000000000014 = {TestTargetID = 5E0000000000000000000013; };
+				};
+			};
+			buildConfigurationList = 5E0000000000000000000023;
+			developmentRegion = es;
+			hasScannedForEncodings = 0;
+			knownRegions = (es, Base);
+			mainGroup = 5E0000000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5E0000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (5E0000000000000000000013, 5E0000000000000000000014);
+		};
+		5E0000000000000000000015 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E0000000000000000000016 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E0000000000000000000017 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (5E0000000000000000000011, 5E0000000000000000000012);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E0000000000000000000018 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E0000000000000000000019 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E0000000000000000000020 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E0000000000000000000022 = {isa = PBXContainerItemProxy; containerPortal = 5E0000000000000000000001; proxyType = 1; remoteGlobalIDString = 5E0000000000000000000013; remoteInfo = QseHace; };
+		5E0000000000000000000021 = {isa = PBXTargetDependency; target = 5E0000000000000000000013; targetProxy = 5E0000000000000000000022; };
+		5E0000000000000000000026 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			};
+			name = Debug;
+		};
+		5E0000000000000000000027 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		5E0000000000000000000028 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = QseHace;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.qsehace.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		5E0000000000000000000029 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = QseHace;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.qsehace.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		5E0000000000000000000030 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.qsehace.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/QseHace.app/QseHace";
+			};
+			name = Debug;
+		};
+		5E0000000000000000000031 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.qsehace.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/QseHace.app/QseHace";
+			};
+			name = Release;
+		};
+		5E0000000000000000000023 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (5E0000000000000000000026, 5E0000000000000000000027);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5E0000000000000000000024 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (5E0000000000000000000028, 5E0000000000000000000029);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5E0000000000000000000025 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (5E0000000000000000000030, 5E0000000000000000000031);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = 5E0000000000000000000001;
+}

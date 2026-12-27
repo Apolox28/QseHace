@@ -1,0 +1,69 @@
+import XCTest
+@testable import QseHace
+
+final class FiltroTests: XCTestCase {
+    private let ciudades = [Territorio.Grupo(nombre: "Gran Valparaíso", comunas: ["Valparaíso", "Viña del Mar"])]
+    /// Domingo 27 de diciembre de 2026, 23:30 en Chile (ya es lunes en UTC).
+    private let ahora = ISO8601DateFormatter().date(from: "2026-12-28T02:30:00Z")!
+
+    private func p(_ id: String, _ inicio: String, _ fin: String? = nil, comuna: String = "Santiago",
+                   gratis: Bool? = false, categoria: String = "Música", horas: [String] = []) -> Panorama {
+        Panorama(id: id, titulo: id, descripcion: "", inicio: inicio, fin: fin ?? inicio, horas: horas, lugar: "GAM",
+                 direccion: "", comuna: comuna, region: "Metropolitana", gratis: gratis, precio: nil,
+                 categoria: categoria, imagen: nil, lat: nil, lon: nil, url: URL(string: "https://a.cl")!, fuente: "x")
+    }
+
+    private func ids(_ lista: [Panorama], _ cambiar: (inout Filtro) -> Void = { _ in }) -> [[String]] {
+        var f = Filtro()
+        cambiar(&f)
+        return f.secciones(lista, ciudades: ciudades, ahora: ahora).map { $0.panoramas.map(\.id) }
+    }
+
+    func testHoyVaPrimeroYLoVencidoNoAparece() {
+        let lista = [p("manana", "2026-12-28"), p("cine", "2026-12-27", categoria: "Cine"),
+                     p("expo", "2026-11-01", "2027-01-30"), p("hoy", "2026-12-27"), p("ayer", "2026-12-26")]
+        XCTAssertEqual(ids(lista), [["hoy", "expo", "cine"], ["manana"]])
+    }
+
+    func testFiltrosDeFecha() {
+        let lista = [p("dom", "2026-12-27"), p("lun", "2026-12-28"), p("expo", "2026-12-01", "2026-12-28")]
+        XCTAssertEqual(ids(lista) { $0.cuando = .hoy }, [["dom", "expo"]])
+        XCTAssertEqual(ids(lista) { $0.cuando = .manana }, [["lun", "expo"]])
+        XCTAssertEqual(ids(lista) { $0.cuando = .fecha(Dia.sumar(1, a: self.ahora)) }, [["lun", "expo"]])
+        XCTAssertEqual(ids(lista) { $0.cuando = .finde }, [["dom", "expo"]])
+    }
+
+    func testFinDeSemana() {
+        XCTAssertEqual(Dia.finde(desde: Dia.sumar(1, a: ahora)), "2027-01-01"..."2027-01-03") // lunes
+        XCTAssertEqual(Dia.finde(desde: Dia.sumar(6, a: ahora)), "2027-01-02"..."2027-01-03") // sábado
+        XCTAssertEqual(Dia.finde(desde: ahora), "2026-12-27"..."2026-12-27") // domingo
+    }
+
+    func testPrecioZonaYBusqueda() {
+        let lista = [p("gratis", "2026-12-27", comuna: "Viña del Mar", gratis: true), p("pago", "2026-12-27"),
+                     p("sin dato", "2026-12-27", gratis: nil)]
+        XCTAssertEqual(ids(lista) { $0.precio = .gratis }, [["gratis"]])
+        XCTAssertEqual(ids(lista) { $0.precio = .pago }, [["pago"]])
+        XCTAssertEqual(ids(lista) { $0.zona = .ciudad("Gran Valparaíso") }, [["gratis"]])
+        XCTAssertEqual(ids(lista) { $0.zona = .comuna("Santiago") }, [["pago", "sin dato"]])
+        XCTAssertEqual(ids(lista) { $0.busqueda = "vina " }, [["gratis"]])
+    }
+
+    func testRecordatorios() {
+        func avisos(_ horas: [String], _ dia: String = "2027-01-02") -> [String] {
+            Guardado(panorama: p("a", dia, horas: horas), dia: dia).avisos(ahora: ahora)
+                .map { ISO8601DateFormatter().string(from: $0.fecha) }
+        }
+        // En verano, Chile está a tres horas de UTC.
+        XCTAssertEqual(avisos(["20:00"]), ["2027-01-01T22:00:00Z", "2027-01-02T21:00:00Z"])
+        XCTAssertEqual(avisos([]), ["2027-01-01T22:00:00Z", "2027-01-02T12:00:00Z"])
+        XCTAssertEqual(avisos(["15:00", "20:00"]), ["2027-01-01T22:00:00Z", "2027-01-02T12:00:00Z"])
+        XCTAssertEqual(avisos(["23:45"], "2026-12-27"), [], "no se programan avisos en el pasado")
+    }
+
+    func testDatosIncluidosSeLeen() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "eventos", withExtension: "json"))
+        XCTAssertFalse(try Publicacion.leer(Data(contentsOf: url)).eventos.isEmpty)
+        XCTAssertEqual(Territorio.chile.regiones.count, 16)
+    }
+}
