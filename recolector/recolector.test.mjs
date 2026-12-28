@@ -156,6 +156,12 @@ test("una palabra al final no anula la invitación", () => {
   assert.equal(leer(obra + "Función suspendida."), 0);
 });
 
+test("días sueltos separados por guiones", () => {
+  const leer = (cuerpo) => leerTexto({ url: "https://www.instagram.com/p/x/", publicado: "2026-12-22", sede: "NAVE, Santiago", cuerpo }, "2026-12-28").map((e) => [e.inicio, e.fin]);
+  assert.deepEqual(leer("Coro de gárgaras\n8-12-15-19 de enero, 10:00 hrs. Entrada gratis"), ["08", "12", "15", "19"].map((d) => ["2027-01-" + d, "2027-01-" + d]));
+  assert.deepEqual(leer("Coro de gárgaras\n8-12 de enero, 10:00 hrs. Entrada gratis"), [["2027-01-08", "2027-01-12"]]);
+});
+
 test("lo que solo está escrito en el afiche", () => {
   // [texto, seguridad, x, y, ancho, alto], como lo entrega leer_afiches.py.
   const lectura = { ancho: 1080, alto: 1350, lineas: [["TRIBUTO A", 0.97, 100, 400, 300, 40], ["GUNS N'ROSES", 0.99, 50, 460, 700, 90], ["EL AVERNO", 0.99, 50, 580, 600, 70], ["MARTES 29 DIC · 20:30 h", 0.98, 50, 680, 600, 50], ["PREVENTA $4000", 0.97, 50, 760, 500, 40]] };

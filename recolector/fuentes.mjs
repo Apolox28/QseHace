@@ -573,6 +573,8 @@ function conFechas(s, publicado) {
   const nombre = (iso) => `${+iso.slice(8)} de ${MESES[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
   const dia = (d) => ["do", "lu", "ma", "mi", "ju", "vi", "s"].findIndex((x) => normal(d).startsWith(x));
   return s
+    // "8-12-15-19 de enero" son cuatro días sueltos, no el 8 de diciembre de 2015.
+    .replace(new RegExp(`(?<![\\d/.$-])\\d{1,2}(?:\\s*[-–]\\s*\\d{1,2}){2,}(?=\\s+(?:de\\s+)?(?:${MESES.join("|")}))`, "gi"), (dias) => dias.replace(/\s*[-–]\s*/g, ", "))
     .replace(/(?<![\d/.$-])(\d{1,2})([/.-])(\d{1,2})(?:\2(20)?(\d\d))?(?![\d/]|\s*(?:hrs?|h|[ap]\.?m)\b)/gi, (todo, d, sep, m, _, a) =>
       // "20.30" es una hora; con punto o guion solo se acepta la fecha si trae año.
       +m >= 1 && +m <= 12 && +d >= 1 && +d <= 31 && (sep === "/" || a) ? `${d} de ${MESES[m - 1]}${a ? " 20" + a : ""}` : todo)
