@@ -5,6 +5,8 @@ on:
     - cron: "23 6 * * *" # 02:23 o 03:23 en Chile, para que el día parta con datos nuevos
     - cron: "23 17 * * *" # 13:23 o 14:23
   workflow_dispatch:
+    inputs:
+      afiches: { description: "Cuántas imágenes leer como máximo", default: "900" }
 permissions:
   contents: write
 concurrency: recolectar
@@ -22,6 +24,7 @@ jobs:
       - run: npm test && npm start
         working-directory: recolector
         env:
+          MAX_AFICHES: ${{ inputs.afiches || 900 }}
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
           INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
       - run: |

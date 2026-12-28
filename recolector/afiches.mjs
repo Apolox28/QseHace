@@ -11,10 +11,10 @@ let cupo = +(process.env.MAX_AFICHES ?? 900);
 
 const FECHA_U_HORA = /\d{1,2}[:.]\d\d|\d{1,2}\s*(?:hrs?|horas|h|[ap]m)\b|\d{1,2}\s*(?:de\s+)?(?:ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)/i;
 
-/** Afiche claro: se lee bien y anuncia algo con fecha u hora. Una foto con un logo no lo es. */
+/** Afiche claro: se lee bien y anuncia algo con fecha u hora. Una foto con un logo o un aviso de descuento no lo es. */
 export function esAfiche({ ancho, alto, lineas }) {
   const claras = lineas.filter(([, seguridad]) => seguridad >= 0.85);
-  return Math.min(ancho, alto) >= 500 && claras.length >= 3 && claras.length / lineas.length >= 0.7 && FECHA_U_HORA.test(claras.map(([t]) => t).join(" "));
+  return Math.min(ancho, alto) >= 500 && claras.length >= 3 && claras.length / lineas.length >= 0.7 && FECHA_U_HORA.test(claras.map(([t]) => t).join(" ")) && !claras.some(([t]) => /^\d+\s?%/.test(t));
 }
 
 const RELLENO = /present|entrada|preventa|general|gratis|gratuit|acceso|tributo|estreno|corporaci|municipal|fundaci|ministerio|cultural|teatro a mil|teatroamil|programaci|cartelera|www|\.c(?:l|om)\b|@|\$|direcci|hor[as]{2}|m[uú]sica$|^(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)s?$/i;

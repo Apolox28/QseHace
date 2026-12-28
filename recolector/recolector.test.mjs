@@ -161,6 +161,8 @@ test("lo que solo está escrito en el afiche", () => {
   const lectura = { ancho: 1080, alto: 1350, lineas: [["TRIBUTO A", 0.97, 100, 400, 300, 40], ["GUNS N'ROSES", 0.99, 50, 460, 700, 90], ["EL AVERNO", 0.99, 50, 580, 600, 70], ["MARTES 29 DIC · 20:30 h", 0.98, 50, 680, 600, 50], ["PREVENTA $4000", 0.97, 50, 760, 500, 40]] };
   const leer = (cuerpo, l = lectura) => leerTexto({ url: "https://www.instagram.com/p/x/", publicado: "2026-12-22", sede: "El Averno, Concepción", cuerpo, lectura: l }, "2026-12-28").map((e) => [e.titulo, e.inicio, e.horas, e.precio, e.afiche]);
   assert.deepEqual(leer("¡Se viene una noche tremenda!"), [["GUNS N'ROSES", "2026-12-29", ["20:30"], 4000, true]]);
+  const l = (s, y) => [s, 0.98, 50, y, 400, 40];
+  assert.deepEqual(leer("Estreno", { ...lectura, lineas: [["DUNA:", 0.99, 50, 0, 600, 90], l("MAR 29 DIC", 200), l("18:00 hrs", 210), l("MIE 30 DIC", 300), l("15:00 hrs", 310)] }).map((e) => [e[1], e[2]]), [["2026-12-29", ["18:00"]], ["2026-12-30", ["15:00"]]]);
   // El texto manda; el afiche solo completa la hora.
   assert.deepEqual(leer("Rock en vivo\nEste 30 de diciembre, te esperamos"), [["Rock en vivo", "2026-12-30", ["20:30"], null, true]]);
   assert.deepEqual(leer("Rock en vivo el 30 de diciembre", { ...lectura, lineas: [...lectura.lineas, ["¡SUSPENDIDO!", 0.99, 0, 0, 500, 90]] }), []);

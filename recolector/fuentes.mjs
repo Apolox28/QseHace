@@ -630,17 +630,27 @@ export function leerTexto(t, hoy) {
   const eventos = leerCuerpo(t, hoy).map((e) => ({ ...e, afiche }));
   if (!afiche) return eventos;
   // "13.01" es una fecha si el afiche trae la hora aparte.
-  const texto = escrito.replace(/(?<![\d.:$])(\d\d)\.(0[1-9]|1[0-2])(?![\d.]|\s*h)/g, "$1/$2");
+  const conBarra = (s) => s.replace(/(?<![\d.:$])(\d\d)\.(0[1-9]|1[0-2])(?![\d.]|\s*h)/g, "$1/$2");
+  const texto = conBarra(escrito);
   const horas = horasDe(conFechas(texto, t.publicado));
   if (eventos.length) return new Set(eventos.map((e) => e.inicio)).size === 1 && horas.length === 1 ? eventos.map((e) => (e.horas.length ? e : { ...e, horas })) : eventos;
   // Sin hora suele ser un saludo, un aviso de cierre o un resumen de la semana.
-  if (!horas.length || horas.length > 4 || /cerrad|horarios? de|bolete[rn][ií]as?|feliz/i.test(texto)) return [];
+  if (!horas.length || /cerrad|horarios? de|bolete[rn][ií]as?|feliz/i.test(texto)) return [];
   const [base] = leerCuerpo({ ...t, cuerpo: `${t.cuerpo}\nEntradas: ${texto}` }, hoy);
   if (!base) return [];
   const citado = t.cuerpo.slice(0, 250).match(/[“"«]([^”"»\n]{5,70})[”"»]/)?.[1];
   const titulo = citado ?? tituloDelAfiche(t.lectura, base.lugar) ?? base.titulo;
   const fechas = tramos(conFechas(texto, t.publicado), t.publicado).filter((f) => f.fin >= hoy && f.inicio <= sumarDias(hoy, 400));
-  return fechas.slice(0, 6).map((f) => ({ ...base, titulo, ...f, horas, afiche, categoria: categoriaDe(titulo, base.descripcion + " " + texto) }));
+  // "MAR 15 DIC / 18:00 / VIE 18 DIC / 15:00": cada fecha se queda con las horas que la siguen.
+  const deCadaFecha = new Map();
+  let actual = null;
+  for (const [linea] of t.lectura.lineas) {
+    const s = conFechas(conBarra(linea), t.publicado);
+    actual = tramos(s, t.publicado)[0]?.inicio ?? actual;
+    if (actual) deCadaFecha.set(actual, [...(deCadaFecha.get(actual) ?? []), ...horasDe(s)]);
+  }
+  const horasEl = (dia) => (horas.length === 1 ? horas : fechas.length === 1 ? horas.slice(0, 4) : [...new Set(deCadaFecha.get(dia) ?? [])].sort().slice(0, 4));
+  return fechas.slice(0, 6).map((f) => ({ ...base, titulo, ...f, horas: horasEl(f.inicio), afiche, categoria: categoriaDe(titulo, base.descripcion + " " + texto) }));
 }
 
 function leerCuerpo(t, hoy) {
