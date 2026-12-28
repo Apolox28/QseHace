@@ -5,6 +5,7 @@ enum Ajuste {
     static let color = "color", apariencia = "apariencia", compacta = "compacta"
     static let alAbrir = "alAbrir", soloGratis = "soloGratis", ocultas = "ocultas"
     static let avisoAntes = "avisoAntes", horaAntes = "horaAntes", horasPrevias = "horasPrevias"
+    static let seguidos = "seguidos"
 
     static let categorias = ["Música", "Teatro y danza", "Cine", "Festivales", "Arte y museos",
                              "Talleres y charlas", "Familia", "Deportes", "Otros"]
@@ -12,6 +13,12 @@ enum Ajuste {
     static func lista(_ guardado: String) -> Set<String> {
         Set(guardado.split(separator: "|").map(String.init))
     }
+
+    static func alternar(_ valor: String, en guardado: String) -> String {
+        lista(guardado).symmetricDifference([valor]).sorted().joined(separator: "|")
+    }
+
+    static var seguidosGuardados: Set<String> { lista(UserDefaults.standard.string(forKey: seguidos) ?? "") }
 }
 
 /// Tonos medios: el texto blanco encima y el tono sobre negro se leen bien los dos.
@@ -107,11 +114,7 @@ struct AjustesView: View {
                     ForEach(Ajuste.categorias, id: \.self) { categoria in
                         Toggle(categoria, isOn: Binding(
                             get: { !Ajuste.lista(ocultas).contains(categoria) },
-                            set: { ver in
-                                var lista = Ajuste.lista(ocultas)
-                                if ver { lista.remove(categoria) } else { lista.insert(categoria) }
-                                ocultas = lista.sorted().joined(separator: "|")
-                            }))
+                            set: { _ in ocultas = Ajuste.alternar(categoria, en: ocultas) }))
                     }
                 } header: {
                     Text("Qué me interesa")

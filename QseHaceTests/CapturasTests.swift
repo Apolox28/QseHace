@@ -30,6 +30,7 @@ final class CapturasTests: XCTestCase {
         let eventos = try Publicacion.leer(Data(contentsOf: url)).eventos.filter { $0.fin >= hoy }
         try XCTSkipIf(eventos.isEmpty, "los datos incluidos ya vencieron")
         let agenda = Agenda()
+        let almacen = Almacen()
         let previos = Set(agenda.guardados.map(\.id))
 
         let conMapa = eventos.first { $0.lat != nil && $0.imagen != nil && $0.descripcion.count > 200 } ?? eventos[0]
@@ -43,12 +44,19 @@ final class CapturasTests: XCTestCase {
         try await capturar("12-bienvenida", BienvenidaView { _ in }, espera: 2)
         UserDefaults.standard.set(try JSONEncoder().encode(Zona.region("Valparaíso")), forKey: "zona")
         defer { UserDefaults.standard.removeObject(forKey: "zona") }
-        try await capturar("1-lista", ListaView().environmentObject(agenda), alto: 1500, espera: 10)
-        try await capturar("2-lista-oscura", ListaView().environmentObject(agenda), oscuro: true)
+        try await capturar("1-lista", ListaView().environmentObject(agenda).environmentObject(almacen), alto: 1500, espera: 10)
+        try await capturar("2-lista-oscura", ListaView().environmentObject(agenda).environmentObject(almacen), oscuro: true)
         try await capturar("3-detalle", detalle(conMapa), alto: 1500, espera: 10)
         try await capturar("4-detalle-instagram", detalle(deInstagram), alto: 1500, oscuro: true)
         try await capturar("5-detalle-pantalla-chica-letra-grande",
                            detalle(sinImagen).environment(\.sizeCategory, .accessibilityLarge), alto: 1600, ancho: 320)
+        UserDefaults.standard.set("Insomnia Teatro Condell|GAM", forKey: Ajuste.seguidos)
+        defer { UserDefaults.standard.removeObject(forKey: Ajuste.seguidos) }
+        try await capturar("13-lugares", LugaresView().environmentObject(agenda).environmentObject(almacen))
+        try await capturar("14-un-lugar", NavigationView { LugarView(lugar: "GAM") }.navigationViewStyle(.stack)
+            .environmentObject(agenda).environmentObject(almacen))
+        try await capturar("15-historial", NavigationView { HistorialView(zona: .region("Metropolitana")) }.navigationViewStyle(.stack)
+            .environmentObject(agenda), espera: 10)
         try await capturar("6-agenda-vacia", AgendaView().environmentObject(agenda), espera: 2)
 
         // El permiso para avisar queda pendiente en el simulador: se guarda sin esperar la respuesta.
@@ -59,8 +67,9 @@ final class CapturasTests: XCTestCase {
         try await capturar("8-zona", ZonaView(zona: .constant(.ciudad("Gran Valparaíso")), espacios: ["GAM"]), espera: 2)
         try await capturar("10-ajustes", AjustesView().environmentObject(agenda).accentColor(Tono.azul.color).tint(Tono.azul.color), alto: 1500, espera: 2)
         UserDefaults.standard.set(true, forKey: Ajuste.compacta)
-        try await capturar("11-lista-compacta", ListaView().environmentObject(agenda).accentColor(Tono.morado.color).tint(Tono.morado.color), espera: 8)
+        try await capturar("11-lista-compacta", ListaView().environmentObject(agenda).environmentObject(almacen).accentColor(Tono.morado.color).tint(Tono.morado.color), espera: 8)
         UserDefaults.standard.removeObject(forKey: Ajuste.compacta)
-        try await capturar("9-elegir-dia", ElegirDiaView(panorama: deInstagram) { _ in }, espera: 2)
+        try await capturar("9-elegir-dia", ElegirDiaView(titulo: "Elegir día", boton: "Ver qué hay ese día", rango: Date()...Dia.sumar(730, a: Date()),
+                                                        inicial: Dia.fecha("2027-02-28")) { _ in }, espera: 2)
     }
 }

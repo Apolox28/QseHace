@@ -21,11 +21,15 @@ struct Panorama: Codable, Identifiable, Hashable {
     let lon: Double?
     let url: URL
     let fuente: String
+    /// Cuándo apareció por primera vez; nil si ya estaba al empezar a anotarlo.
+    var agregado: Date?
 }
 
 struct Publicacion: Codable {
     let generado: Date
     let eventos: [Panorama]
+    /// Todos los lugares conocidos, también los que hoy no anuncian nada.
+    var lugares: [String]?
 
     static func leer(_ datos: Data) throws -> Publicacion {
         let lector = JSONDecoder()
@@ -146,17 +150,21 @@ struct Filtro: Hashable {
     var zona = Zona.todoChile
     var precio = Precio.todo
     var cuando = Cuando.todos
-    var categoria: String?
+    /// Vacío es todos los tipos.
+    var categorias: Set<String> = []
     var busqueda = ""
     /// Tipos que el usuario apagó en Ajustes; elegir uno a mano lo muestra igual.
     var ocultas: Set<String> = []
+    var seguidos: Set<String> = []
 
     struct Seccion: Identifiable {
+        /// El día, o vacío para lo nuevo de los lugares seguidos.
         let id: String
         let panoramas: [Panorama]
     }
 
     /// Una sección por día, partiendo por hoy. Lo que ya empezó y sigue vigente aparece hoy.
+    /// Antes de todo va lo que los lugares seguidos publicaron esta semana, sean o no de la zona elegida.
     func secciones(_ todos: [Panorama], ciudades: [Territorio.Grupo], ahora: Date) -> [Seccion] {
         let hoy = Dia.clave(ahora)
         let rango: ClosedRange<String>
@@ -175,11 +183,16 @@ struct Filtro: Hashable {
         let limite = Dia.calendario.dateComponents([.hour, .minute], from: ahora)
         let terminado = String(format: "%02d:%02d", limite.hour! - 3, limite.minute!)
 
+        let semana = Dia.sumar(-7, a: ahora)
+        func esNovedad(_ p: Panorama) -> Bool {
+            cuando == .todos && seguidos.contains(p.lugar) && (p.agregado ?? .distantPast) > semana
+        }
+
         let visibles = todos.filter { p in
             if p.fin == hoy, limite.hour! >= 3, let ultima = p.horas.max(), ultima < terminado { return false }
             guard p.fin >= rango.lowerBound, p.inicio <= rango.upperBound,
-                  zona.incluye(p, ciudades: ciudades),
-                  categoria.map({ $0 == p.categoria }) ?? !ocultas.contains(p.categoria) else { return false }
+                  zona.incluye(p, ciudades: ciudades) || esNovedad(p),
+                  categorias.isEmpty ? !ocultas.contains(p.categoria) : categorias.contains(p.categoria) else { return false }
             switch precio {
             case .todo: break
             case .gratis: if p.gratis != true { return false }
@@ -188,15 +201,17 @@ struct Filtro: Hashable {
             return texto.isEmpty || [p.titulo, p.lugar, p.comuna ?? "", p.descripcion]
                 .contains { $0.contiene(texto) }
         }
-        return Dictionary(grouping: visibles) { max($0.inicio, rango.lowerBound) }
-            .map { dia, lista in Seccion(id: dia, panoramas: lista.sorted(by: Self.antes)) }
+        return Dictionary(grouping: visibles) { esNovedad($0) ? "" : max($0.inicio, rango.lowerBound) }
+            .map { dia, lista in
+                Seccion(id: dia, panoramas: lista.sorted { dia.isEmpty && $0.inicio != $1.inicio ? $0.inicio < $1.inicio : antes($0, $1) })
+            }
             .sorted { $0.id < $1.id }
     }
 
-    /// Primero lo que solo ocurre ese día, luego lo que dura más y al final la cartelera de cine.
-    private static func antes(_ a: Panorama, _ b: Panorama) -> Bool {
-        func orden(_ p: Panorama) -> (Int, String, String) {
-            (p.categoria == "Cine" ? 2 : p.inicio == p.fin ? 0 : 1, p.horas.first ?? "99", p.titulo)
+    /// Primero los lugares seguidos; después lo que solo ocurre ese día, luego lo que dura más y al final la cartelera de cine.
+    private func antes(_ a: Panorama, _ b: Panorama) -> Bool {
+        func orden(_ p: Panorama) -> (Int, Int, String, String) {
+            (seguidos.contains(p.lugar) ? 0 : 1, p.categoria == "Cine" ? 2 : p.inicio == p.fin ? 0 : 1, p.horas.first ?? "99", p.titulo)
         }
         return orden(a) < orden(b)
     }

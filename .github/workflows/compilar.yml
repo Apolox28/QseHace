@@ -1,7 +1,7 @@
 name: Compilar app
 on:
   push:
-    paths: ["QseHace/**", "QseHaceTests/**", "QseHace.xcodeproj/**", "datos/comunas.json", ".github/workflows/compilar.yml"]
+    paths: ["QseHace/**", "QseHaceTests/**", "QseHace.xcodeproj/**", "datos/comunas.json", "Info.plist", ".github/workflows/compilar.yml"]
   workflow_dispatch:
 permissions:
   contents: read

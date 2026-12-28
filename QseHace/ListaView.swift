@@ -1,15 +1,16 @@
 import SwiftUI
 
 struct ListaView: View {
-    @StateObject private var almacen = Almacen()
+    @EnvironmentObject private var almacen: Almacen
     @State private var filtro = Filtro()
     @State private var eligiendoZona = false
+    @State private var eligiendoDia = false
     @State private var ahora = Date()
     /// Se calculan aparte: filtrar miles de panoramas en cada dibujo trabaría la lista.
     @State private var secciones: [Filtro.Seccion]?
-    @State private var categorias: [String] = []
     @AppStorage(Ajuste.compacta) private var compacta = false
     @AppStorage(Ajuste.ocultas) private var ocultas = ""
+    @AppStorage(Ajuste.seguidos) private var seguidos = ""
     @AppStorage(Ajuste.alAbrir) private var alAbrir = AlAbrir.todos
     @AppStorage(Ajuste.soloGratis) private var soloGratis = false
     @AppStorage("zona") private var zonaGuardada = Data()
@@ -29,6 +30,7 @@ struct ListaView: View {
     private var pedido: Pedido {
         var f = filtro
         f.ocultas = Ajuste.lista(ocultas)
+        f.seguidos = Ajuste.lista(seguidos)
         return Pedido(filtro: f, ahora: ahora, generado: almacen.publicacion?.generado)
     }
 
@@ -39,11 +41,10 @@ struct ListaView: View {
         guard !Task.isCancelled else { return }
         let todos = eventos
         let nuevas = await Task.detached(priority: .userInitiated) {
-            (pedido.filtro.secciones(todos, ciudades: Territorio.chile.ciudades, ahora: pedido.ahora),
-             Set(todos.map(\.categoria)).sorted())
+            pedido.filtro.secciones(todos, ciudades: Territorio.chile.ciudades, ahora: pedido.ahora)
         }.value
         guard !Task.isCancelled else { return }
-        (secciones, categorias) = nuevas
+        secciones = nuevas
     }
 
     var body: some View {
@@ -57,12 +58,12 @@ struct ListaView: View {
                 ForEach(secciones ?? []) { seccion in
                     Section {
                         ForEach(seccion.panoramas) { p in
-                            TarjetaView(panorama: p, compacta: compacta)
+                            TarjetaView(panorama: p, compacta: compacta, conDia: seccion.id.isEmpty)
                                 .background(NavigationLink("") { DetalleView(panorama: p) }.opacity(0))
                                 .filaLimpia()
                         }
                     } header: {
-                        Text(Dia.titulo(seccion.id, ahora: ahora))
+                        Text(seccion.id.isEmpty ? "Nuevo en tus lugares" : Dia.titulo(seccion.id, ahora: ahora))
                             .font(.title3.bold()).foregroundColor(.primary).textCase(nil)
                     }
                 }
@@ -78,6 +79,11 @@ struct ListaView: View {
             }
             .listStyle(.plain)
             .navigationTitle("QseHace")
+            .toolbar {
+                NavigationLink { HistorialView(zona: filtro.zona) } label: {
+                    Label("Historial", systemImage: "clock.arrow.circlepath")
+                }
+            }
             .searchable(text: $filtro.busqueda, prompt: "Actividad, lugar o comuna")
             .refreshable { await almacen.actualizar() }
             .sheet(isPresented: $eligiendoZona) {
@@ -85,6 +91,10 @@ struct ListaView: View {
             }
         }
         .navigationViewStyle(.stack)
+        .sheet(isPresented: $eligiendoDia) {
+            ElegirDiaView(titulo: "Elegir día", boton: "Ver qué hay ese día", rango: ahora...Dia.sumar(730, a: ahora),
+                          inicial: fechaElegida) { dia in filtro.cuando = .fecha(Dia.fecha(dia) ?? ahora) }
+        }
         .onAppear {
             filtro.zona = (try? JSONDecoder().decode(Zona.self, from: zonaGuardada)) ?? .todoChile
             guard secciones == nil else { return } // Solo al abrir la app, no al volver a esta pestaña.
@@ -103,6 +113,7 @@ struct ListaView: View {
             guard fase == .active else { return }
             ahora = Date()
             await almacen.actualizar()
+            if let generado = almacen.publicacion?.generado { Novedades.marcarVisto(generado) }
         }
     }
 
@@ -110,17 +121,26 @@ struct ListaView: View {
         VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
+                    Button { eligiendoDia = true } label: {
+                        Pastilla(texto: diaElegido.map { Dia.breve(Dia.clave($0)) } ?? "Elegir día", icono: "calendar", activa: diaElegido != nil)
+                    }
+                    .accessibilityAddTraits(diaElegido != nil ? .isSelected : [])
                     chip("Todos", .todos)
                     chip("Hoy", .hoy)
                     chip("Mañana", .manana)
                     chip("Fin de semana", .finde)
-                    chip("Fecha", .fecha(fechaElegida))
                 }
             }
-            if case .fecha = filtro.cuando {
-                DatePicker("Fecha", selection: Binding(get: { fechaElegida }, set: { filtro.cuando = .fecha($0) }),
-                           in: ahora..., displayedComponents: .date)
-                    .enChile()
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(Ajuste.categorias, id: \.self) { categoria in
+                        let activa = filtro.categorias.contains(categoria)
+                        Button { filtro.categorias.formSymmetricDifference([categoria]) } label: {
+                            Pastilla(texto: categoria, icono: Panorama.icono(categoria), activa: activa)
+                        }
+                        .accessibilityAddTraits(activa ? .isSelected : [])
+                    }
+                }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
@@ -136,15 +156,6 @@ struct ListaView: View {
                         Pastilla(texto: filtro.precio == .todo ? "Gratis y pago" : filtro.precio.rawValue,
                                  icono: "ticket", activa: filtro.precio != .todo)
                     }
-                    Menu {
-                        Picker("Tipo", selection: $filtro.categoria) {
-                            Text("Todos los tipos").tag(String?.none)
-                            ForEach(categorias, id: \.self) { Text($0).tag(String?.some($0)) }
-                        }
-                    } label: {
-                        Pastilla(texto: filtro.categoria ?? "Todos los tipos", icono: "square.grid.2x2",
-                                 activa: filtro.categoria != nil)
-                    }
                 }
             }
         }
@@ -152,14 +163,14 @@ struct ListaView: View {
         .buttonStyle(.plain)
     }
 
-    private var fechaElegida: Date {
-        if case .fecha(let f) = filtro.cuando { return max(f, ahora) }
-        return ahora
+    private var diaElegido: Date? {
+        if case .fecha(let f) = filtro.cuando { return f }
+        return nil
     }
+    private var fechaElegida: Date { max(diaElegido ?? ahora, ahora) }
 
     private func chip(_ nombre: String, _ valor: Cuando) -> some View {
-        let activo: Bool
-        if case .fecha = valor, case .fecha = filtro.cuando { activo = true } else { activo = filtro.cuando == valor }
+        let activo = filtro.cuando == valor
         return Button { filtro.cuando = valor } label: { Pastilla(texto: nombre, icono: nil, activa: activo) }
             .accessibilityAddTraits(activo ? .isSelected : [])
     }
@@ -188,6 +199,8 @@ private struct Pastilla: View {
 struct TarjetaView: View {
     let panorama: Panorama
     var compacta = false
+    /// Para listas que no están separadas por día.
+    var conDia = false
 
     var body: some View {
         Group {
@@ -218,7 +231,7 @@ struct TarjetaView: View {
         Text(panorama.titulo).font(.headline).lineLimit(2)
         Text([panorama.lugar, panorama.comuna].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
             .font(.subheadline).foregroundColor(.secondary).lineLimit(1)
-        Text([panorama.textoPrecio, panorama.textoHorario].compactMap { $0 }.joined(separator: " · "))
+        Text([conDia && panorama.inicio == panorama.fin ? Dia.breve(panorama.inicio) : nil, panorama.textoPrecio, panorama.textoHorario].compactMap { $0 }.joined(separator: " · "))
             .font(.subheadline.weight(.medium))
             .foregroundColor(panorama.gratis == true ? .gratis : .primary)
             .lineLimit(1)
@@ -246,7 +259,9 @@ extension Color {
 }
 
 extension Panorama {
-    var icono: String {
+    var icono: String { Self.icono(categoria) }
+
+    static func icono(_ categoria: String) -> String {
         switch categoria {
         case "Cine": return "film"
         case "Música": return "music.note"

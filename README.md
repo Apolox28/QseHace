@@ -3,7 +3,7 @@
 Panoramas gratis y pagados en todo Chile, renovados cada día. App para iOS 15 o superior.
 
 - `recolector/`: programa Node que reúne los panoramas y escribe `datos/eventos.json`.
-- `datos/`: lo recolectado y la lista de regiones, ciudades y comunas.
+- `datos/`: lo recolectado y la lista de regiones, ciudades y comunas. Cada renovación suma lo nuevo a `eventos.json`; lo que pasa de fecha va a `historial.json` por 90 días.
 - `QseHace/`: la app SwiftUI, que descarga `datos/eventos.json` cada vez que se abre. "Mi agenda" y sus recordatorios viven solo en el teléfono.
 - `.github/workflows/`: `recolectar.yml` renueva los datos cada madrugada; `compilar.yml` prueba la app y genera un IPA sin firmar.
 

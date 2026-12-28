@@ -88,19 +88,19 @@ final class Agenda: ObservableObject {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id + "-antes", id + "-dia"])
     }
 
-    func quitarPasados() {
-        let hoy = Dia.clave(Date())
-        if guardados.contains(where: { $0.dia < hoy }) { guardados.removeAll { $0.dia < hoy } }
-    }
+    var proximos: [Guardado] { guardados.filter { $0.dia >= Dia.clave(Date()) } }
+    /// Lo que ya pasó queda en el historial.
+    var pasados: [Guardado] { guardados.filter { $0.dia < Dia.clave(Date()) } }
 }
 
 struct AgendaView: View {
     @EnvironmentObject private var agenda: Agenda
 
     var body: some View {
+        let proximos = agenda.proximos
         NavigationView {
             List {
-                ForEach(agenda.guardados) { g in
+                ForEach(proximos) { g in
                     NavigationLink { DetalleView(panorama: g.panorama) } label: {
                         HStack(spacing: 12) {
                             PortadaView(panorama: g.panorama, icono: 28)
@@ -116,8 +116,8 @@ struct AgendaView: View {
                         }
                     }
                 }
-                .onDelete { filas in filas.map { agenda.guardados[$0].id }.forEach(agenda.quitar) }
-                if agenda.guardados.isEmpty {
+                .onDelete { filas in filas.map { proximos[$0].id }.forEach(agenda.quitar) }
+                if proximos.isEmpty {
                     Text("Aún no guardas nada. Entra a un panorama y toca \"Agregar a mi agenda\": te avisaremos el día anterior y el mismo día.")
                         .foregroundColor(.secondary)
                         .listRowSeparator(.hidden)
@@ -127,6 +127,5 @@ struct AgendaView: View {
             .navigationTitle("Mi agenda")
         }
         .navigationViewStyle(.stack)
-        .onAppear { agenda.quitarPasados() }
     }
 }

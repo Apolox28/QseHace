@@ -14,6 +14,7 @@ struct DetalleView: View {
         let coordenada: CLLocationCoordinate2D
     }
 
+    private var yaPaso: Bool { panorama.fin < Dia.clave(Date()) }
     private var guardado: Guardado? { agenda.guardados.first { $0.id == panorama.id } }
     private var donde: String { panorama.direccion.isEmpty ? panorama.lugar : panorama.direccion }
 
@@ -39,7 +40,7 @@ struct DetalleView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await ubicar() }
         .sheet(isPresented: $eligiendoDia) {
-            ElegirDiaView(panorama: panorama) { dia in agendar(dia) }
+            ElegirDiaView(rango: panorama.diasPorVenir) { dia in agendar(dia) }
         }
         .alert("Guardado sin recordatorio", isPresented: $sinPermiso) {
             Button("Abrir Ajustes") { abrir(URL(string: UIApplication.openSettingsURLString)!) }
@@ -59,7 +60,11 @@ struct DetalleView: View {
             Label(panorama.textoPrecio, systemImage: "ticket")
                 .foregroundColor(panorama.gratis == true ? .gratis : .primary)
             if !panorama.lugar.isEmpty {
-                Label(panorama.lugar, systemImage: "building.2")
+                HStack {
+                    Label(panorama.lugar, systemImage: "building.2")
+                    Spacer()
+                    SeguirBoton(lugar: panorama.lugar).buttonStyle(.bordered)
+                }
             }
         }
     }
@@ -72,20 +77,22 @@ struct DetalleView: View {
             }
             .buttonStyle(.borderedProminent)
 
-            Button {
-                if guardado != nil {
-                    agenda.quitar(panorama.id)
-                } else if panorama.inicio == panorama.fin {
-                    agendar(panorama.inicio)
-                } else {
-                    eligiendoDia = true
+            if guardado != nil || !yaPaso {
+                Button {
+                    if guardado != nil {
+                        agenda.quitar(panorama.id)
+                    } else if panorama.inicio == panorama.fin {
+                        agendar(panorama.inicio)
+                    } else {
+                        eligiendoDia = true
+                    }
+                } label: {
+                    Label(guardado.map { "En tu agenda el \(Dia.breve($0.dia)). Quitar" } ?? "Agregar a mi agenda y recordarme",
+                          systemImage: guardado == nil ? "bell.badge" : "checkmark.circle.fill")
+                        .frame(maxWidth: .infinity)
                 }
-            } label: {
-                Label(guardado.map { "En tu agenda el \(Dia.breve($0.dia)). Quitar" } ?? "Agregar a mi agenda y recordarme",
-                      systemImage: guardado == nil ? "bell.badge" : "checkmark.circle.fill")
-                    .frame(maxWidth: .infinity)
+                .buttonStyle(.bordered)
             }
-            .buttonStyle(.bordered)
         }
         .controlSize(.large)
     }
@@ -114,7 +121,7 @@ struct DetalleView: View {
 
     private var enlace: (texto: String, icono: String) {
         if deInstagram { return ("Ver en Instagram", "safari") }
-        return panorama.gratis == false ? ("Comprar entradas", "ticket") : ("Más información", "safari")
+        return panorama.gratis == false && !yaPaso ? ("Comprar entradas", "ticket") : ("Más información", "safari")
     }
 
     private var fechas: String {
@@ -151,17 +158,22 @@ struct DetalleView: View {
     }
 }
 
-/// Para lo que dura varios días: qué día quiere ir.
+extension Panorama {
+    var diasPorVenir: ClosedRange<Date> {
+        let desde = max(Dia.fecha(inicio) ?? Date(), Date())
+        return desde...max(Dia.fecha(fin) ?? desde, desde)
+    }
+}
+
+/// Un calendario para elegir un día.
 struct ElegirDiaView: View {
-    let panorama: Panorama
+    var titulo = "¿Qué día vas?"
+    var boton = "Agregar a mi agenda"
+    let rango: ClosedRange<Date>
+    var inicial: Date?
     let alElegir: (String) -> Void
     @State private var dia = Date()
     @Environment(\.dismiss) private var cerrar
-
-    private var rango: ClosedRange<Date> {
-        let desde = max(Dia.fecha(panorama.inicio) ?? Date(), Date())
-        return desde...max(Dia.fecha(panorama.fin) ?? desde, desde)
-    }
 
     var body: some View {
         NavigationView {
@@ -173,18 +185,18 @@ struct ElegirDiaView: View {
                     alElegir(Dia.clave(dia))
                     cerrar()
                 } label: {
-                    Text("Agregar a mi agenda").frame(maxWidth: .infinity)
+                    Text(boton).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 Spacer()
             }
             .padding()
-            .navigationTitle("¿Qué día vas?")
+            .navigationTitle(titulo)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Cancelar") { cerrar() } }
         }
         .navigationViewStyle(.stack)
-        .onAppear { dia = rango.lowerBound }
+        .onAppear { dia = inicial ?? rango.lowerBound }
     }
 }

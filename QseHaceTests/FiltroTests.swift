@@ -7,10 +7,11 @@ final class FiltroTests: XCTestCase {
     private let ahora = ISO8601DateFormatter().date(from: "2026-12-28T02:30:00Z")!
 
     private func p(_ id: String, _ inicio: String, _ fin: String? = nil, comuna: String = "Santiago",
-                   gratis: Bool? = false, categoria: String = "Música", horas: [String] = []) -> Panorama {
-        Panorama(id: id, titulo: id, descripcion: "", inicio: inicio, fin: fin ?? inicio, horas: horas, lugar: "GAM",
+                   gratis: Bool? = false, categoria: String = "Música", horas: [String] = [], lugar: String = "GAM",
+                   agregado: Date? = nil) -> Panorama {
+        Panorama(id: id, titulo: id, descripcion: "", inicio: inicio, fin: fin ?? inicio, horas: horas, lugar: lugar,
                  direccion: "", comuna: comuna, region: "Metropolitana", gratis: gratis, precio: nil,
-                 categoria: categoria, imagen: nil, lat: nil, lon: nil, url: URL(string: "https://a.cl")!, fuente: "x")
+                 categoria: categoria, imagen: nil, lat: nil, lon: nil, url: URL(string: "https://a.cl")!, fuente: "x", agregado: agregado)
     }
 
     private func ids(_ lista: [Panorama], _ cambiar: (inout Filtro) -> Void = { _ in }) -> [[String]] {
@@ -31,9 +32,33 @@ final class FiltroTests: XCTestCase {
         f.ocultas = [musica.categoria]
         let ahora = Dia.fecha("2026-12-27")!
         XCTAssertTrue(f.secciones([musica], ciudades: [], ahora: ahora).isEmpty)
-        f.categoria = musica.categoria
+        f.categorias = [musica.categoria]
         XCTAssertEqual(f.secciones([musica], ciudades: [], ahora: ahora).count, 1)
         XCTAssertEqual(Ajuste.lista("Cine|Otros"), ["Cine", "Otros"])
+    }
+
+    func testVariosTiposALaVez() {
+        let lista = [p("m", "2026-12-28"), p("c", "2026-12-28", categoria: "Cine"), p("d", "2026-12-28", categoria: "Deportes")]
+        XCTAssertEqual(ids(lista) { $0.categorias = ["Música", "Cine"] }, [["m", "c"]])
+    }
+
+    func testLugaresSeguidos() {
+        let lista = [p("a", "2026-12-27"), p("z", "2026-12-27", lugar: "Insomnia"),
+                     p("nuevo", "2027-01-20", comuna: "Valparaíso", lugar: "Insomnia", agregado: Dia.sumar(-1, a: ahora)),
+                     p("antiguo", "2027-01-20", lugar: "Insomnia", agregado: Dia.sumar(-9, a: ahora))]
+        XCTAssertEqual(ids(lista) { $0.seguidos = ["Insomnia"] }, [["nuevo"], ["z", "a"], ["antiguo"]])
+        XCTAssertEqual(ids(lista) { $0.seguidos = ["Insomnia"]; $0.zona = .comuna("Santiago") }, [["nuevo"], ["z", "a"], ["antiguo"]])
+        XCTAssertEqual(ids(lista) { $0.seguidos = ["Insomnia"]; $0.cuando = .hoy }, [["z", "a"]])
+        XCTAssertEqual(Novedades.nuevas(lista, seguidos: ["Insomnia"], desde: Dia.sumar(-2, a: ahora)).mapValues { $0.map(\.id) },
+                       ["Insomnia": ["nuevo"]])
+        XCTAssertEqual(Ajuste.alternar("GAM", en: "GAM|Insomnia"), "Insomnia")
+        XCTAssertEqual(Ajuste.alternar("GAM", en: ""), "GAM")
+    }
+
+    func testHistorialPartePorLoMasReciente() {
+        let lista = [p("a", "2026-12-20"), p("b", "2026-12-26"), p("c", "2026-12-26", comuna: "Valparaíso")].map { (dia: $0.fin, panorama: $0) }
+        XCTAssertEqual(HistorialView.agrupar(lista, zona: .todoChile, texto: "").map { $0.panoramas.map(\.id) }, [["b", "c"], ["a"]])
+        XCTAssertEqual(HistorialView.agrupar(lista, zona: .comuna("Valparaíso"), texto: "").map { $0.panoramas.map(\.id) }, [["c"]])
     }
 
     func testRecordatoriosPersonalizados() {
