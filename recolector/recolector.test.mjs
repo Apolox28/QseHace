@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { tramos, comunaDe, comunaAlFinal, regionDe, horas, texto, categoriaDe, finDe, punto, describir } from "./util.mjs";
 import { leerTexto, leerFicha } from "./fuentes.mjs";
+import { esAfiche } from "./afiches.mjs";
 import { limpiar, sumar, archivar, urlSegura, tituloLimpio } from "./recolector.mjs";
 
 const HOY = "2026-12-27";
@@ -153,4 +154,15 @@ test("una palabra al final no anula la invitación", () => {
   assert.equal(leer(obra + "Agradecemos a la convocatoria del Ministerio."), 1);
   assert.equal(leer("¡CONVOCATORIA ABIERTA! " + obra), 0);
   assert.equal(leer(obra + "Función suspendida."), 0);
+});
+
+test("lo que solo está escrito en el afiche", () => {
+  // [texto, seguridad, x, y, ancho, alto], como lo entrega leer_afiches.py.
+  const lectura = { ancho: 1080, alto: 1350, lineas: [["TRIBUTO A", 0.97, 100, 400, 300, 40], ["GUNS N'ROSES", 0.99, 50, 460, 700, 90], ["EL AVERNO", 0.99, 50, 580, 600, 70], ["MARTES 29 DIC · 20:30 h", 0.98, 50, 680, 600, 50], ["PREVENTA $4000", 0.97, 50, 760, 500, 40]] };
+  const leer = (cuerpo, l = lectura) => leerTexto({ url: "https://www.instagram.com/p/x/", publicado: "2026-12-22", sede: "El Averno, Concepción", cuerpo, lectura: l }, "2026-12-28").map((e) => [e.titulo, e.inicio, e.horas, e.precio, e.afiche]);
+  assert.deepEqual(leer("¡Se viene una noche tremenda!"), [["GUNS N'ROSES", "2026-12-29", ["20:30"], 4000, true]]);
+  // El texto manda; el afiche solo completa la hora.
+  assert.deepEqual(leer("Rock en vivo\nEste 30 de diciembre, te esperamos"), [["Rock en vivo", "2026-12-30", ["20:30"], null, true]]);
+  assert.deepEqual(leer("Rock en vivo el 30 de diciembre", { ...lectura, lineas: [...lectura.lineas, ["¡SUSPENDIDO!", 0.99, 0, 0, 500, 90]] }), []);
+  assert.equal(esAfiche({ ...lectura, lineas: [["museo artequin", 0.99, 0, 0, 100, 20]] }), false);
 });

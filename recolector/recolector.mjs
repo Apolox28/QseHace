@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { hash, normal, describir, hoyEnChile } from "./util.mjs";
 import * as fuentes from "./fuentes.mjs";
+import { esAfiche, leerAfiches } from "./afiches.mjs";
 
 const FUENTES = {
   "Chile Cultura": fuentes.chileCultura,
@@ -73,6 +74,7 @@ function sinRepetidos(eventos) {
     const otro = grupo.find((g) => esElMismo(g, e));
     if (!otro) return grupo.push(e);
     if (!otro.horas.length) otro.horas = e.horas;
+    if (e.afiche && !otro.afiche) Object.assign(otro, { imagen: e.imagen, afiche: true });
     otro.imagen ??= e.imagen;
     otro.gratis ??= e.gratis;
     otro.precio ??= otro.gratis ? null : e.precio;
@@ -102,6 +104,7 @@ function sinContenidos(eventos) {
         if (a === b || sobra.has(a) || sobra.has(b) || a.inicio > b.inicio || a.fin < b.fin) continue;
         const [queda, sale] = deRedes(a) && !deRedes(b) ? [b, a] : [a, b];
         if (!queda.horas.length) queda.horas = sale.horas;
+        if (sale.afiche && !queda.afiche) Object.assign(queda, { imagen: sale.imagen, afiche: true });
         queda.imagen ??= sale.imagen;
         sobra.add(sale);
       }
@@ -184,8 +187,14 @@ async function principal() {
   );
   if (!listas.some((l) => l.ok)) throw new Error("fallaron todas las fuentes");
 
+  const leidos = listas.flatMap((l) => l.eventos);
+  // Las imágenes de las boleterías también pueden ser afiches; las de Instagram ya se leyeron.
+  const imagenes = [...new Set(leidos.filter((e) => e.afiche === undefined && !e.url.includes("instagram.com") && urlSegura(e.imagen)).map((e) => e.imagen))];
+  const lecturas = await leerAfiches(imagenes.map((i) => ({ clave: i, imagen: i })));
+  for (const e of leidos) if (lecturas.has(e.imagen)) e.afiche = esAfiche(lecturas.get(e.imagen));
+
   const generado = new Date().toISOString().slice(0, 19) + "Z";
-  const eventos = sumar(previos, listas.flatMap((l) => l.eventos), hoy, generado);
+  const eventos = sumar(previos, leidos, hoy, generado);
   const historial = archivar(leerEventos(pasados), previos, hoy);
   // Para poder seguir también los lugares que hoy no tienen nada anunciado.
   const lugares = [...new Set([...eventos.map((e) => e.lugar), ...fuentes.SEDES.map((s) => lugarUnico(s.split(",")[0], s.split(", ").pop()))])].filter(Boolean).sort((a, b) => a.localeCompare(b));

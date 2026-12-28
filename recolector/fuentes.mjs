@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { texto, jsonld, comunaDe, comunaAlFinal, regionDe, tramos, horas, categoriaDe, finDe, punto, describir, hash, normal, sumarDias, MESES } from "./util.mjs";
+import { esAfiche, leerAfiches, tituloDelAfiche } from "./afiches.mjs";
 
 const AGENTE = "Mozilla/5.0 (compatible; QseHace/1.0)";
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -621,11 +622,28 @@ function tituloDe(lineas, tieneFecha) {
   return null;
 }
 
-/**
- * De una publicación o nota a panoramas, sin servicios externos.
- * shortcut: solo entiende fecha y lugar escritos en el texto; lo que va dentro del afiche se pierde. Para eso haría falta leer imágenes.
- */
+/** De una publicación o nota a panoramas. Manda el texto; si no trae la fecha o la hora, se buscan en el afiche. */
 export function leerTexto(t, hoy) {
+  const afiche = t.lectura && esAfiche(t.lectura);
+  const escrito = t.lectura?.lineas.filter(([s, c]) => c >= 0.8 && /[\p{L}\d]/u.test(s)).map(([s]) => s).join(" ") ?? "";
+  if (/suspendid|cancelad/i.test(escrito)) return [];
+  const eventos = leerCuerpo(t, hoy).map((e) => ({ ...e, afiche }));
+  if (!afiche) return eventos;
+  // "13.01" es una fecha si el afiche trae la hora aparte.
+  const texto = escrito.replace(/(?<![\d.:$])(\d\d)\.(0[1-9]|1[0-2])(?![\d.]|\s*h)/g, "$1/$2");
+  const horas = horasDe(conFechas(texto, t.publicado));
+  if (eventos.length) return new Set(eventos.map((e) => e.inicio)).size === 1 && horas.length === 1 ? eventos.map((e) => (e.horas.length ? e : { ...e, horas })) : eventos;
+  // Sin hora suele ser un saludo, un aviso de cierre o un resumen de la semana.
+  if (!horas.length || horas.length > 4 || /cerrad|horarios? de|bolete[rn][ií]as?|feliz/i.test(texto)) return [];
+  const [base] = leerCuerpo({ ...t, cuerpo: `${t.cuerpo}\nEntradas: ${texto}` }, hoy);
+  if (!base) return [];
+  const citado = t.cuerpo.slice(0, 250).match(/[“"«]([^”"»\n]{5,70})[”"»]/)?.[1];
+  const titulo = citado ?? tituloDelAfiche(t.lectura, base.lugar) ?? base.titulo;
+  const fechas = tramos(conFechas(texto, t.publicado), t.publicado).filter((f) => f.fin >= hoy && f.inicio <= sumarDias(hoy, 400));
+  return fechas.slice(0, 6).map((f) => ({ ...base, titulo, ...f, horas, afiche, categoria: categoriaDe(titulo, base.descripcion + " " + texto) }));
+}
+
+function leerCuerpo(t, hoy) {
   const cuerpo = t.cuerpo.normalize("NFKC"); // Las letras "decoradas" de Instagram vuelven a ser letras.
   // Solo el comienzo: "agradecemos a…" o "convocatoria" al final de una invitación no la anulan.
   if (NO_ES_PANORAMA.test(cuerpo.slice(0, 200)) || /cancelad|suspendid|postula|haremos una pausa/i.test(cuerpo) || !INVITA.test(cuerpo)) return [];
@@ -674,11 +692,17 @@ export function leerTexto(t, hoy) {
 /** Se relee todo cada día (así las fotos de Instagram, que caducan, se renuevan); lo que ya no sale se conserva hasta vencer. */
 export async function redesYPrensa({ previos, hoy }) {
   const textos = [...(await publicacionesInstagram()), ...(await articulos())].filter((t) => t.publicado >= sumarDias(hoy, -60));
-  // Varias publicaciones anuncian lo mismo: queda la más reciente para cada lugar, día y hora.
-  const vistos = new Set();
+  const conImagen = textos.filter((t) => t.cuenta && t.imagen && t.publicado >= sumarDias(hoy, -35)).sort((a, b) => b.publicado.localeCompare(a.publicado));
+  const lecturas = await leerAfiches(conImagen.map((t) => ({ clave: t.url, imagen: t.imagen })));
+  for (const t of textos) t.lectura = lecturas.get(t.url);
+  // Varias publicaciones anuncian lo mismo: queda la más reciente para cada lugar, día y hora, con el afiche si alguna lo trae.
+  const vistos = new Map();
   const salida = textos.flatMap((t) => leerTexto(t, hoy)).filter((e) => {
     const clave = [e.lugar, e.inicio, e.horas[0] ?? normal(e.titulo)].join("|");
-    return !vistos.has(clave) && vistos.add(clave);
+    const otro = vistos.get(clave);
+    if (!otro) return vistos.set(clave, e);
+    if (e.afiche && !otro.afiche) Object.assign(otro, { imagen: e.imagen, afiche: true });
+    return false;
   });
   console.log(`  ${textos.length} textos leídos`);
   // Para saber qué cuentas aportan: publicaciones recientes leídas > panoramas vigentes.
