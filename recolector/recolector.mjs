@@ -81,10 +81,48 @@ function sinRepetidos(eventos) {
   });
 }
 
+// El mismo lugar con otro nombre: sin esto, seguir "GAM" no avisaría de lo publicado como "Centro Cultural Gabriela Mistral".
+const ALIAS = [
+  [/gabriela mistral|^(?:centro (?:cultural )?)?gam$/, "GAM"],
+  [/matucana 100/, "Matucana 100"],
+  [/^cine arte(?: (?:de )?vina del mar)?$/, "Cine Arte Viña del Mar", "Viña del Mar"],
+];
+const lugarUnico = (lugar, comuna) =>
+  ALIAS.find(([re, , solo]) => re.test(normal(lugar)) && (!solo || solo === comuna))?.[1] ?? lugar.replaceAll("|", "·");
+const minusculas = (s) => s.match(/\p{Ll}/gu)?.length ?? 0;
+
+/** Suma lo recién leído a lo que ya se sabía: lo anterior sigue hasta que pasa su fecha, aunque la fuente deje de mostrarlo. */
+export function sumar(previos, nuevos, hoy, ahora) {
+  // Si la misma página se volvió a leer manda lo nuevo: pudo cambiar de fecha.
+  const leidas = new Set(nuevos.map((e) => urlSegura(e.url)));
+  const clave = (e) => [e.url, normal(e.titulo), normal(e.lugar)].join("|");
+  const conocidos = new Map(limpiar(previos, "").map((e) => [clave(e), e.agregado ?? null]));
+  return limpiar([...nuevos, ...previos.filter((e) => !leidas.has(e.url))], hoy)
+    .map((e) => ({ ...e, agregado: conocidos.has(clave(e)) ? conocidos.get(clave(e)) : ahora }));
+}
+
+const DIAS_HISTORIAL = 90;
+
+/** Lo que ya pasó, de lo más reciente a lo más antiguo. */
+export function archivar(historial, previos, hoy) {
+  const desde = new Date(Date.parse(hoy) - DIAS_HISTORIAL * 864e5).toISOString().slice(0, 10);
+  const idos = previos.map((e) => ({ ...e, descripcion: e.descripcion.slice(0, 300) }));
+  return [...new Map([...historial, ...idos].filter((e) => e.fin < hoy && e.fin >= desde).map((e) => [e.id, e])).values()]
+    .sort((a, b) => b.fin.localeCompare(a.fin) || a.titulo.localeCompare(b.titulo));
+}
+
 /** Quita lo vencido y une el mismo panorama repetido, juntando sus horarios. */
 export function limpiar(eventos, hoy) {
   const unicos = new Map();
+  // "TEATRO DEL PUENTE" y "Teatro del Puente": gana el que no grita.
+  const nombres = new Map();
   for (const e of eventos) {
+    const lugar = lugarUnico(e.lugar, e.comuna);
+    if (minusculas(lugar) > minusculas(nombres.get(normal(lugar)) ?? "")) nombres.set(normal(lugar), lugar);
+  }
+  for (const original of eventos) {
+    const lugar = lugarUnico(original.lugar, original.comuna);
+    const e = { ...original, lugar: nombres.get(normal(lugar)) ?? lugar };
     const url = urlSegura(e.url);
     if (!e.titulo || e.fin < hoy || !url || NO_ES.test(e.titulo)) continue;
     const id = hash([normal(e.titulo), e.inicio, normal(e.lugar || e.comuna || "")].join("|"));
@@ -104,7 +142,9 @@ export function limpiar(eventos, hoy) {
 async function principal() {
   const archivo = new URL("../datos/eventos.json", import.meta.url);
   const hoy = hoyEnChile();
-  const previos = existsSync(archivo) ? JSON.parse(readFileSync(archivo, "utf8")).eventos : [];
+  const pasados = new URL("../datos/historial.json", import.meta.url);
+  const leerEventos = (a) => (existsSync(a) ? JSON.parse(readFileSync(a, "utf8")).eventos : []);
+  const previos = leerEventos(archivo);
   const pedidas = process.argv.slice(2);
   const maxPaginas = +process.env.MAX_PAGINAS || undefined;
 
@@ -127,11 +167,18 @@ async function principal() {
   );
   if (!listas.some((l) => l.ok)) throw new Error("fallaron todas las fuentes");
 
-  const eventos = limpiar(listas.flatMap((l) => l.eventos), hoy);
-  const temporal = new URL(archivo.href + ".tmp");
-  writeFileSync(temporal, JSON.stringify({ generado: new Date().toISOString().slice(0, 19) + "Z", eventos }));
-  renameSync(temporal, archivo);
-  console.log(`Total: ${eventos.length} panoramas desde ${hoy}`);
+  const generado = new Date().toISOString().slice(0, 19) + "Z";
+  const eventos = sumar(previos, listas.flatMap((l) => l.eventos), hoy, generado);
+  const historial = archivar(leerEventos(pasados), previos, hoy);
+  // Para poder seguir también los lugares que hoy no tienen nada anunciado.
+  const lugares = [...new Set([...eventos.map((e) => e.lugar), ...fuentes.SEDES.map((s) => lugarUnico(s.split(",")[0], s.split(", ").pop()))])].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  // Primero el historial: si algo falla entremedio, lo pasado no se pierde.
+  for (const [destino, datos] of [[pasados, { generado, eventos: historial }], [archivo, { generado, lugares, eventos }]]) {
+    const temporal = new URL(destino.href + ".tmp");
+    writeFileSync(temporal, JSON.stringify(datos));
+    renameSync(temporal, destino);
+  }
+  console.log(`Total: ${eventos.length} panoramas desde ${hoy}, ${eventos.filter((e) => e.agregado === generado).length} nuevos, ${historial.length} en el historial`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) await principal();

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { tramos, comunaDe, comunaAlFinal, regionDe, horas, texto, categoriaDe, finDe, punto, describir } from "./util.mjs";
 import { leerTexto, leerFicha } from "./fuentes.mjs";
-import { limpiar, urlSegura, tituloLimpio } from "./recolector.mjs";
+import { limpiar, sumar, archivar, urlSegura, tituloLimpio } from "./recolector.mjs";
 
 const HOY = "2026-12-27";
 const dia = (d) => ({ inicio: d, fin: d });
@@ -124,4 +124,17 @@ test("repetidos entre fuentes: se unen sin juntar cosas distintas", () => {
   assert.deepEqual(r.map((x) => [x.fuente, x.horas, x.precio]), [["Ticketplus", ["18:00"], 9000]]);
   assert.equal(limpiar([e("Ticketplus", "Jazz Club", { horas: ["20:00"] }), e("PortalTickets", "Jazz Club", { horas: ["23:00"], lugar: "Otro" })], HOY).length, 2);
   assert.equal(limpiar([e("Ticketplus", "Abono temporada 2027")], HOY).length, 0);
+});
+
+test("lo nuevo se suma, lo pasado va al historial y los lugares tienen un solo nombre", () => {
+  const e = (titulo, url, otros) => ({ titulo, url, descripcion: "", inicio: "2026-12-30", fin: "2026-12-30", horas: [], lugar: "Sala A1 - Centro Cultural Gabriela Mistral", direccion: "", comuna: "Santiago", gratis: null, precio: null, imagen: null, lat: null, lon: null, fuente: "x", ...otros });
+  const viejo = { inicio: "2026-12-20", fin: "2026-12-20" };
+  const previos = limpiar([e("Sigue", "https://a.cl/1"), e("Cambia", "https://a.cl/2"), e("Pasó", "https://a.cl/3", viejo)], "2026-12-01");
+  const r = sumar(previos, [e("Cambia", "https://a.cl/2", { inicio: "2027-02-28", fin: "2027-02-28" }), e("Nuevo", "https://a.cl/4")], "2026-12-27", "AHORA");
+  assert.deepEqual(r.map((x) => [x.titulo, x.inicio, x.agregado]), [["Nuevo", "2026-12-30", "AHORA"], ["Sigue", "2026-12-30", null], ["Cambia", "2027-02-28", null]]);
+  assert.equal(r[0].lugar, "GAM");
+  const h = archivar([], previos, "2026-12-27");
+  assert.deepEqual(h.map((x) => x.titulo), ["Pasó"]);
+  assert.equal(archivar(h, previos, "2026-12-28").length, 1);
+  assert.equal(archivar(h, [], "2027-06-01").length, 0);
 });

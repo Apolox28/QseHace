@@ -494,6 +494,8 @@ export async function espaciosCulturales({ previos, hoy, maxPaginas }) {
 
 // Cuenta: "Lugar, Comuna". Vacío si no tiene sede fija: ahí el lugar debe venir en la publicación.
 const CUENTAS = JSON.parse(readFileSync(new URL("cuentas.json", import.meta.url), "utf8"));
+/** Lugares que se pueden seguir aunque hoy no anuncien nada. */
+export const SEDES = [...Object.values(CUENTAS), ...Object.values(SITIOS)].filter(Boolean);
 const PRENSA = ["https://www.cultura.gob.cl/feed/", "https://www.santiagocultura.cl/feed/", "https://www.chileestuyo.cl/feed/", "https://g5noticias.cl/feed/", "https://www.cclm.cl/feed/", "https://www.latercera.com/arc/outboundfeeds/rss/category/finde/?outputType=xml"];
 
 /** API oficial (Business Discovery): lee publicaciones de cuentas profesionales públicas. */
