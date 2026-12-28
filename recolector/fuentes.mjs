@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { texto, jsonld, comunaDe, regionDe, tramos, horas, categoriaDe, finDe, punto, describir, hash, normal, sumarDias, MESES } from "./util.mjs";
+import { texto, jsonld, comunaDe, comunaAlFinal, regionDe, tramos, horas, categoriaDe, finDe, punto, describir, hash, normal, sumarDias, MESES } from "./util.mjs";
 
 const AGENTE = "Mozilla/5.0 (compatible; QseHace/1.0)";
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -21,17 +21,22 @@ async function conFichas(tarjetas, previos, leerFicha) {
   const porFirma = Map.groupBy(previos, (e) => e.firma);
   const salida = [];
   let fallas = 0;
+  let seguidas = 0;
   for (const t of tarjetas) {
     const firma = hash(t.url + t.resumen);
     if (porFirma.has(firma)) {
       salida.push(...porFirma.get(firma));
       continue;
     }
+    // Un sitio que no responde no puede retener la recolección; lo ya leído se conserva.
+    if (seguidas >= 3) continue;
     try {
       salida.push(...(await leerFicha(t)).map((e) => ({ ...e, url: t.url, firma })));
+      seguidas = 0;
     } catch (e) {
       fallas++;
       console.warn(`  ficha omitida: ${e.message}`);
+      seguidas++;
     }
   }
   if (fallas && !salida.length) throw new Error(`fallaron las ${fallas} fichas`);
@@ -176,10 +181,13 @@ export async function puntoTicket({ previos, hoy, maxPaginas }) {
 // ---------- Eventbrite ----------
 
 export async function eventbrite() {
-  const leer = async (ruta) => jsonld(await bajar(`https://www.eventbrite.cl/d/chile/${ruta}/`)).flatMap((j) => j.itemListElement ?? []).map((x) => x.item);
+  const leer = async (ruta, zona = "chile") => jsonld(await bajar(`https://www.eventbrite.cl/d/${encodeURI(zona)}/${ruta}/`)).flatMap((j) => j.itemListElement ?? []).map((x) => x.item);
   const gratis = await leer("free--events");
   const urlsGratis = new Set(gratis.map((e) => e.url));
-  return [...gratis, ...(await leer("events"))].flatMap((e) => {
+  const pagados = [];
+  for (const zona of ["chile", "chile--santiago", "chile--valparaiso", "chile--viña-del-mar", "chile--concepción", "chile--antofagasta", "chile--la-serena", "chile--temuco", "chile--puerto-montt"]) pagados.push(...(await leer("events", zona)));
+  const unicos = new Map([...gratis, ...pagados].filter((e) => e?.url).map((e) => [e.url, e]));
+  return [...unicos.values()].flatMap((e) => {
     const d = e?.location?.address;
     const lugar = comunaDe(d?.addressLocality);
     // Eventbrite rellena con eventos en línea o de otros países.
@@ -336,6 +344,152 @@ export async function cinesVetra() {
   return salida;
 }
 
+// ---------- TelónTicket: cartelera de teatro de todo el país ----------
+
+export async function telonTicket({ previos, hoy, maxPaginas }) {
+  const PAUSA = 10000; // Crawl-delay de su robots.txt
+  const listado = await bajar("https://telonticket.cl/");
+  const tarjetas = listado.split(/<div class='filter_item/).slice(1, maxPaginas && maxPaginas + 1).flatMap((a) => {
+    const url = a.match(/href="(https:\/\/telonticket\.cl\/obra\/[^"#?]+)"/)?.[1];
+    const titulo = texto(a.match(/data-title="([^"]*)"/)?.[1]);
+    return url && titulo ? [{ url, titulo, resumen: titulo + uno(a, /upcomming_date_only_only">([\s\S]*?)<\/div>/), genero: a.match(/data-category="([^"]*)"/)?.[1] ?? "", imagen: a.match(/data-bg-image="([^"]+)"/)?.[1] ?? null }] : [];
+  });
+  return conFichas(tarjetas, previos, async (t) => {
+    const html = await bajar(t.url, PAUSA);
+    const ev = jsonld(html).find((j) => j["@type"] === "Event" && j.endDate);
+    const [, fecha, hora, donde, resto] = texto(html.slice(html.search(/<h1/))).match(/Fecha del evento: (.*?) Hora del evento: (.*?) Ubicación del evento: (.*?, Chile) (.*)/) ?? [];
+    if (!fecha) return [];
+    const descripcion = resto.split(/ (?:Comprar entradas )?Organizador:/)[0];
+    const lugar = comunaDe(donde.replace(/\.,/g, ",").replace(/, Santiago, Región Metropolitana, Chile$/, "")) ?? comunaDe(donde);
+    const f = ev ? { inicio: ev.startDate.slice(0, 10), fin: ev.endDate.slice(0, 10) } : tramos(fecha, hoy)[0];
+    return f ? [{ titulo: t.titulo, descripcion, ...f, horas: horasDe(hora), lugar: donde.split(",")[0], direccion: donde.replace(/, (?:Región[^,]*, )?Chile$/, ""), comuna: lugar?.comuna ?? null, region: lugar?.region ?? null, ...precioDe(descripcion), categoria: categoriaDe(t.genero, "teatro"), imagen: t.imagen, ...punto() }] : [];
+  });
+}
+
+// ---------- TicketPro: humor y espectáculos en regiones ----------
+
+export async function ticketPro({ previos, hoy, maxPaginas }) {
+  const base = "https://www.ticketpro.cl";
+  const rutas = [...new Set([...(await bajar(base)).matchAll(/href="(\/evento\/\d+\/[^"]+)"/g)].map((m) => m[1]))].slice(0, maxPaginas);
+  return conFichas(rutas.map((r) => ({ url: base + r, resumen: r })), previos, async (t) => {
+    const html = await bajar(t.url);
+    const todo = texto(html);
+    const nombre = uno(html, /<title>([\s\S]*?)<\/title>/).replace(/^Ticketpro - /, "");
+    const cabecera = todo.slice(todo.lastIndexOf("Login / Registro") + 16);
+    const [, donde, fecha] = cabecera.slice(cabecera.indexOf(nombre) + nombre.length).match(/^ (.{3,120}?) (\d{1,2} \p{L}+ 20\d\d \d{1,2}:\d{2})/u) ?? [];
+    if (!fecha) return []; // Portadas de gira: no dicen lugar ni fecha en un solo sitio.
+    const cuerpo = todo.slice(todo.indexOf(" × ") + 3).split(/ Localidades y Precios /);
+    const precios = [...(cuerpo[1] ?? "").split("Carro de Compras")[0].matchAll(/\$ ?([\d.]+)/g)].map((m) => +m[1].replace(/\./g, "")).filter(Boolean);
+    const titulo = nombre.replace(/ - (?:[^-]* - )?\d{1,2} (?:DE )?\p{L}+.*$/iu, "");
+    const lugar = comunaDe(donde) ?? comunaAlFinal(titulo) ?? comunaAlFinal(donde) ?? comunaDe(cuerpo[0].match(/#?\d+, ([\p{L} ]{4,25}?)(?= {2}|\*|\.|$)/u)?.[1]);
+    return tramos(fecha, hoy).map((f) => ({ titulo, descripcion: cuerpo[0].slice(0, 1500), ...f, horas: horas(fecha), lugar: donde.split(",")[0], direccion: donde, comuna: lugar?.comuna ?? null, region: lugar?.region ?? null, gratis: precios.length ? false : null, precio: precios.length ? Math.min(...precios) : null, categoria: categoriaDe(titulo, cuerpo[0].replace(/festival\p{L}*/giu, "")), imagen: html.match(/og:image"[^>]*content="([^"]+)/)?.[1] ?? null, ...punto() }));
+  });
+}
+
+// ---------- Eventrid y Welcu: corridas, fiestas, ferias y conciertos ----------
+
+// Recintos que Eventrid nombra sin su comuna.
+const SALAS = { "teatro teleton": "Santiago", blondie: "Santiago", "teatro cousino": "Santiago", "espacio riesco": "Huechuraba" };
+const EN_LINEA = /streaming|online|en l[ií]nea|webinar|\bvod\b|virtual/i;
+
+export async function eventrid({ previos, maxPaginas }) {
+  const base = "https://www.eventrid.cl";
+  const rutas = [...new Set([...(await bajar(base + "/eventos")).matchAll(/href="(\/eventos\/[^"/]+\/[^"]+)"/g)].map((m) => m[1]))].slice(0, maxPaginas);
+  return conFichas(rutas.map((r) => ({ url: base + r, resumen: r })), previos, async (t) => {
+    const ev = jsonld(await bajar(t.url)).find((j) => /Event$/.test(j["@type"]) && j.startDate);
+    if (!ev || EN_LINEA.test(ev.name)) return [];
+    const [titulo, sala, calle] = [texto(ev.name), texto(ev.location?.name), texto(ev.location?.address?.streetAddress)];
+    const lugar = comunaDe(calle.replace(/, Chile$/, "")) ?? comunaDe(sala) ?? comunaAlFinal(sala) ?? comunaDe(SALAS[normal(sala)]) ?? comunaAlFinal(titulo.replace(/\s*20\d\d$/, ""));
+    const precio = ev.offers?.lowPrice ?? null;
+    // Sus coordenadas suelen ser las del organizador, no las del evento.
+    return lugar ? [{ titulo, descripcion: texto(ev.description), inicio: ev.startDate.slice(0, 10), fin: finDe(ev.startDate, ev.endDate), horas: horas(ev.startDate.slice(11, 16)), lugar: sala.split(",")[0], direccion: calle || sala, ...lugar, gratis: precio === null ? null : precio === 0, precio: precio || null, categoria: categoriaDe(titulo), imagen: ev.image ?? null, ...punto() }] : [];
+  });
+}
+
+export async function welcu({ previos, hoy, maxPaginas }) {
+  const listado = await bajar("https://welcu.com/es/directory/country/cl");
+  const tarjetas = listado.split('class="eventItem"').slice(1, maxPaginas && maxPaginas + 1).flatMap((a) => {
+    const [url, titulo, cuando, precio] = [a.match(/href="(https:\/\/welcu\.com\/[^"?]+)/)?.[1], uno(a, /eventItem-name">([\s\S]*?)<\/span>/), uno(a, /eventItem-time">([\s\S]*?)<\/span>/), uno(a, /eventItem-price">([\s\S]*?)<\/span>/)];
+    return url && titulo && !EN_LINEA.test(titulo + url) ? [{ url, titulo, cuando, precio, resumen: [titulo, cuando, precio].join("|"), imagen: a.match(/<img src="([^"]+)"/)?.[1] ?? null }] : [];
+  });
+  return conFichas(tarjetas, previos, async (t) => {
+    const html = await bajar(t.url);
+    const [ciudad, f] = [comunaDe(t.cuando.replace(/^[^,]*,/, "")), tramos(t.cuando, hoy)[0]];
+    // Los cursos "abiertos" todo el año no son un panorama con fecha.
+    if (!ciudad || !f || Date.parse(f.fin) - Date.parse(f.inicio) > 120 * 864e5) return [];
+    const cabecera = texto(html).split(t.titulo).find((x) => /^ .{4,160}?, Chile /.test(x)) ?? "";
+    const sitio = cabecera.match(/^ (.{4,160}?), Chile /)?.[1] ?? "";
+    const direccion = !sitio || /de 20\d\d/.test(sitio) ? ciudad.comuna : sitio;
+    const monto = +t.precio.replace(/\D/g, "");
+    const descripcion = uno(html, /og:description" content="([^"]*)"/);
+    return [{ titulo: t.titulo, descripcion, ...f, horas: horasDe(cabecera.slice(0, 260).match(/de (\d{1,2}:\d\d [ap]m) a/)?.[1] ?? "").slice(0, 1), lugar: direccion.split(",")[0], direccion, ...ciudad, gratis: /grat/i.test(t.precio) ? true : monto ? false : null, precio: monto || null, categoria: categoriaDe(t.titulo, descripcion), imagen: t.imagen, ...punto() }];
+  });
+}
+
+// ---------- Sitios de espacios culturales hechos en WordPress ----------
+
+// Dirección de sus fichas en WordPress: "Lugar, Comuna". Vacío si cada ficha dice dónde es.
+const SITIOS = JSON.parse(readFileSync(new URL("sitios.json", import.meta.url), "utf8"));
+
+/** De la ficha de un espacio cultural a panoramas: la fecha va cerca del título; si no, en el texto. */
+export function leerFicha({ titulo, cuerpo, publicado, sede, imagen }, hoy) {
+  if (/convocatoria|postula|licitaci[oó]n|suspendid|cancelad/i.test(titulo)) return [];
+  const limpio = conFechas(cuerpo.replace(/INICIO:? ([\d./-]+) T[ÉE]RMINO:? /i, "$1 al ").replace(new RegExp(`(${MESES.join("|")})(\\p{L}*) (\\d{1,2}), (20\\d\\d)`, "giu"), "$3 de $1$2 $4"), publicado);
+  const vigentes = (s) => tramos(s, publicado).map((f) => {
+    // "9 de agosto" sin año, publicado en diciembre, es del año siguiente.
+    const mas = (d) => +d.slice(0, 4) + 1 + d.slice(4);
+    return f.fin < publicado && !/20\d\d/.test(s) ? { inicio: mas(f.inicio), fin: mas(f.fin) } : f;
+  }).filter((f) => f.fin >= hoy && f.inicio <= sumarDias(hoy, 400));
+  const cerca = limpio.slice(0, 700);
+  const fechas = tramos(cerca, publicado).length ? vigentes(cerca) : vigentes(limpio.slice(0, 5000));
+  const campo = (n) => cuerpo.match(new RegExp(`${n}:? ([^:]{3,120}?) (?:Lugar|Dirección|Comuna|Fecha|Horario|Hora|Valor|Más información|Fuente)\\b`))?.[1] ?? "";
+  const propio = [campo("Lugar"), campo("Dirección"), campo("Comuna")].filter(Boolean).join(", ");
+  const direccion = sede || propio;
+  const lugar = comunaDe(direccion);
+  if (!lugar) return [];
+  // "4 h" es la duración, no las 4 de la mañana.
+  const horarios = horasDe(cerca.match(/Hora:? (\d{1,2}:\d\d)/)?.[1] ?? cerca).filter((h) => h >= "08:00").slice(0, 4);
+  const valor = precioDe(cuerpo);
+  // "Gratis para estudiantes" no es gratis para todos.
+  if (valor.gratis && /entrada general|estudiantes|preferencial|comprar/i.test(cuerpo)) valor.gratis = null;
+  const unicas = [...new Map(fechas.map((f) => [f.inicio + f.fin, f])).values()].slice(0, 12);
+  return unicas.map((f) => ({ titulo, descripcion: cuerpo.slice(0, 1500), ...f, horas: horarios, lugar: direccion.split(",")[0], direccion, ...lugar, ...valor, categoria: categoriaDe(titulo, cuerpo.slice(0, 600)), imagen: imagen ?? null, ...punto() }));
+}
+
+/** Los sitios con el calendario "The Events Calendar" entregan fecha y lugar ya ordenados. */
+const deTribe = (eventos, sede) => eventos.map((e) => {
+  const descripcion = texto(e.description);
+  const titulo = texto(e.title);
+  return { titulo, descripcion: descripcion.slice(0, 1500), inicio: e.start_date.slice(0, 10), fin: finDe(e.start_date, e.end_date), horas: e.all_day ? [] : horas(e.start_date.slice(11, 16)), lugar: texto(e.venue?.venue) || sede.split(",")[0], direccion: sede, ...comunaDe(sede), ...precioDe(texto(e.cost) || descripcion), categoria: categoriaDe(titulo, descripcion.slice(0, 600), "teatro"), imagen: e.image?.url ?? null, ...punto(), url: e.url };
+});
+
+export async function espaciosCulturales({ previos, hoy, maxPaginas }) {
+  const listas = await Promise.all(Object.entries(SITIOS).map(async ([api, sede]) => {
+    const origen = new URL(api).origin;
+    const suyos = previos.filter((e) => e.url.startsWith(origen));
+    try {
+      if (api.includes("/tribe/")) return deTribe(JSON.parse(await bajar(`${api}?per_page=50&start_date=${hoy}`)).events, sede);
+      const entradas = JSON.parse(await bajar(`${api}?per_page=${maxPaginas ?? 25}&after=${sumarDias(hoy, -200)}T00:00:00&_embed=wp:featuredmedia`));
+      const tarjetas = entradas.map((x) => ({ url: x.link, resumen: x.modified, titulo: texto(x.title.rendered), publicado: x.date.slice(0, 10), sede, imagen: x._embedded?.["wp:featuredmedia"]?.[0]?.source_url }));
+      const eventos = await conFichas(tarjetas, suyos, async (t) => {
+        const html = await bajar(t.url);
+        const desde = html.search(/<h1/);
+        const todo = texto((desde > 0 ? html.slice(desde) : html).replace(/<(nav|footer|header|form)\b[\s\S]*?<\/\1>/g, " "));
+        // El título se repite en la ruta "Inicio » Cartelera » Título": el texto parte después de la última.
+        const i = todo.slice(0, 500 + t.titulo.length).toLowerCase().includes("»") ? todo.toLowerCase().lastIndexOf(t.titulo.toLowerCase(), 500) : todo.indexOf(t.titulo);
+        const cuerpo = todo.slice(i < 0 ? 0 : i + t.titulo.length).split(/Eventos relacionados|Actividades relacionadas|También te puede|Te puede interesar|Suscríbete|Otras actividades|Comments are closed/)[0].replace(/(?:¡?Copiado al cortapapeles!|-->|Compartir|Inicio »[^»]*»)\s*/g, "").trim();
+        return leerFicha({ ...t, cuerpo, imagen: t.imagen ?? html.match(/og:image"\s+content="([^"]+)/)?.[1] }, hoy);
+      });
+      console.log(`  ${origen}: ${eventos.length} de ${entradas.length}`);
+      return eventos;
+    } catch (e) {
+      console.warn(`  ${origen} omitido: ${e.message}`);
+      return suyos;
+    }
+  }));
+  return listas.flat();
+}
+
 // ---------- Instagram y prensa: texto libre, leído con reglas ----------
 
 // Cuenta: "Lugar, Comuna". Vacío si no tiene sede fija: ahí el lugar debe venir en la publicación.
@@ -350,7 +504,10 @@ async function publicacionesInstagram() {
     return [];
   }
   const salida = [];
-  for (const [cuenta, sede] of Object.entries(CUENTAS)) {
+  // Cada día parte por otra cuenta: si Meta corta por límite de consultas, no quedan fuera siempre las mismas.
+  const cuentas = Object.entries(CUENTAS);
+  const desde = (Math.floor(Date.now() / 864e5) * 60) % cuentas.length;
+  for (const [cuenta, sede] of [...cuentas.slice(desde), ...cuentas.slice(0, desde)]) {
     const campos = `business_discovery.username(${cuenta}){media.limit(30){caption,permalink,timestamp,media_type,media_url}}`;
     try {
       await dormir(500);
@@ -397,7 +554,7 @@ async function articulos() {
 }
 
 const DIA = "lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo";
-const NO_ES_PANORAMA = /sorte(?:o|amos|aremos)|concurso (?:abierto|en redes)|convocatoria|postula|ganador|trabaja con nosotros|cancelad|suspendid|agradecemos|as[ií] (?:fue|se vivi|vivimos)|revive/i;
+const NO_ES_PANORAMA = /sorte(?:o|amos|aremos)|concurso (?:abierto|en redes)|convocatoria|postula|ganador|se realiz[oó]|trabaja con nosotros|cancelad|suspendid|agradecemos|as[ií] (?:fue|se vivi|vivimos)|revive/i;
 const INVITA = /entrada|ticket|gratis|gratuit|liberad|inscri|funci[oó]n|concierto|en vivo|taller|exposici[oó]n|estreno|obra|festival|te esperamos|ven a|cartelera|\bhrs?\b/i;
 
 /** "20 hrs", "8 PM" y "20:30" a HH:MM. */
@@ -427,6 +584,12 @@ function conFechas(s, publicado) {
       return /\d[^\n]*$/.test(antes) ? todo : `${nombre(publicado)} hasta el ${f}`;
     });
 }
+
+const LIBRE = /(?<!estacionamiento |niñ[oa]s )(?<!\p{L})(?:gratis|gratuit[oa]s?|entradas? (?:liberada|libre)s?|acceso (?:liberado|libre)|sin costo)(?!\p{L})/iu;
+const precioDe = (s) => {
+  const precios = [...s.matchAll(/\$\s?(\d{1,3}(?:\.\d{3})+|\d{3,6})(?!\d)/g)].map((m) => +m[1].replace(/\./g, "")).filter((n) => n >= 500);
+  return { gratis: precios.length ? false : LIBRE.test(s) ? true : null, precio: precios.length ? Math.min(...precios) : null };
+};
 
 const sinAdornos = (s) => s.replace(/#[\p{L}\d_]+/gu, "").replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{20E3}\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}]/gu, " ").replace(/[ \t]+/g, " ").trim();
 
@@ -473,16 +636,13 @@ export function leerTexto(t, hoy) {
   if (!lugar) return []; // Sin comuna reconocible no se puede filtrar por zona.
   const enSede = sede && (!aqui || aqui.comuna === sede.comuna);
 
-  const precios = [...cuerpo.matchAll(/\$\s?(\d{1,3}(?:\.\d{3})+|\d{3,6})(?!\d)/g)].map((m) => +m[1].replace(/\./g, "")).filter((n) => n >= 500);
-  const libre = /(?<!estacionamiento |niñ[oa]s )(?<!\p{L})(?:gratis|gratuit[oa]s?|entradas? (?:liberada|libre)s?|acceso (?:liberado|libre)|sin costo)(?!\p{L})/iu.test(cuerpo);
   const descripcion = sinAdornos(cuerpo.replace(/\n+/g, " ")).slice(0, 1500);
   const base = {
     descripcion,
     lugar: (enSede ? t.sede : direccion).split(/[,|(·•]|(?<!\b(?:Avda?|Pdte|Sta|Sto|Gral|Dr))\.\s/iu)[0].trim(),
     direccion: aqui ? direccion : t.sede,
     ...lugar,
-    gratis: precios.length ? false : libre ? true : null,
-    precio: precios.length ? Math.min(...precios) : null,
+    ...precioDe(cuerpo),
     imagen: t.imagen ?? null,
     ...punto(),
     url: t.url,

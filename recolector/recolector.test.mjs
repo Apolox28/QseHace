@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { tramos, comunaDe, regionDe, horas, texto, categoriaDe, finDe, punto, describir } from "./util.mjs";
-import { leerTexto } from "./fuentes.mjs";
-import { limpiar, urlSegura } from "./recolector.mjs";
+import { tramos, comunaDe, comunaAlFinal, regionDe, horas, texto, categoriaDe, finDe, punto, describir } from "./util.mjs";
+import { leerTexto, leerFicha } from "./fuentes.mjs";
+import { limpiar, urlSegura, tituloLimpio } from "./recolector.mjs";
 
 const HOY = "2026-12-27";
 const dia = (d) => ({ inicio: d, fin: d });
@@ -32,6 +32,8 @@ test("lugares", () => {
   assert.equal(comunaDe("Plaza Vergara S/N, Viña del Mar, Región de Valparaíso").comuna, "Viña del Mar");
   assert.equal(comunaDe("Loreto 460, 8420000 Recoleta").comuna, "Recoleta");
   assert.equal(comunaDe("Sporting Club de Viña del Mar").comuna, "Viña del Mar");
+  assert.equal(comunaDe("Imperial 0561, 5550265 Puerto Varas, Los Lagos, Chile").comuna, "Puerto Varas");
+  assert.equal(comunaAlFinal("21K Puerto Montt").comuna, "Puerto Montt");
   assert.equal(comunaDe("Avenida Concepción 120"), null);
   assert.equal(comunaDe("Online"), null);
   assert.equal(regionDe("Región del Libertador General Bernardo O'Higgins"), "O'Higgins");
@@ -42,6 +44,7 @@ test("texto, horas y categorías", () => {
   assert.equal(texto("<p>F&#250;tbol&nbsp;&amp; m&aacute;s</p>"), "Fútbol & más");
   assert.deepEqual(horas("9:30 a 19:00"), ["09:30", "19:00"]);
   assert.equal(categoriaDe("Rock Chileno", "Festival X"), "Música");
+  assert.equal(categoriaDe("Climbing Tour 1ª Fecha"), "Deportes");
   assert.equal(categoriaDe("Rockódromo 2027"), "Festivales");
 });
 
@@ -94,4 +97,31 @@ test("cuentas: cada sede termina en una comuna real", () => {
     assert.match(cuenta, /^[\w.]+$/);
     if (sede) assert.ok(comunaDe(sede), sede);
   }
+});
+
+test("fichas de espacios culturales", () => {
+  const f = (cuerpo, extra) => leerFicha({ titulo: "Obra", cuerpo, publicado: "2026-12-16", sede: "GAM, Santiago", ...extra }, HOY);
+  assert.deepEqual(f("Enero 22, 2027 | 19:30 hrs Enero 23, 2027 | 19:30 hrs").map((e) => [e.inicio, e.horas]), [["2027-01-22", ["19:30"]], ["2027-01-23", ["19:30"]]]);
+  assert.equal(f("9 de agosto - 20:00 horas Comprar")[0].inicio, "2027-08-09");
+  assert.deepEqual(f("INICIO: 10.10.2026 TÉRMINO: 31.01.2027")[0].fin, "2027-01-31");
+  assert.equal(f("INICIO: 10.10.2026 TÉRMINO: 31.01.2027")[0].inicio, "2026-10-10");
+  assert.equal(f("Mié 30 Dic · 19:30 hrs · Sala Diego Rivera")[0].inicio, "2026-12-30");
+  assert.deepEqual(f("5 de mayo de 2024, 20:00 hrs"), []);
+  const [d] = f("Lugar: Templo Mayor Dirección: Jaime Guzmán 3300 Comuna: Providencia Fecha: 10/01/2027 Horario: 19:00 Valor: Inscripción gratuita Fuente: x", { sede: "" });
+  assert.deepEqual([d.lugar, d.comuna, d.inicio, d.gratis], ["Templo Mayor", "Providencia", "2027-01-10", true]);
+});
+
+test("títulos legibles", () => {
+  assert.equal(tituloLimpio("TRIBUTO A GUNS N' ROSES EN EL AVERNO, CONCEPCIÓN"), "Tributo a Guns N' Roses en el Averno, Concepción");
+  assert.equal(tituloLimpio("XV FESTIVAL DJ DE LA UC"), "XV Festival DJ de la UC");
+  assert.equal(tituloLimpio("La exposición “Valparaíso 1839-2026:"), "La exposición Valparaíso 1839-2026");
+  assert.equal(tituloLimpio("Teatro La Risa"), "Teatro La Risa");
+});
+
+test("repetidos entre fuentes: se unen sin juntar cosas distintas", () => {
+  const e = (fuente, titulo, extra) => ({ fuente, titulo, descripcion: "", categoria: "Otros", inicio: "2027-01-31", fin: "2027-01-31", horas: [], lugar: "Centro Cultural CA660", comuna: "Las Condes", url: "https://a.cl", imagen: null, gratis: null, precio: null, lat: null, lon: null, ...extra });
+  const r = limpiar([e("Ticketplus", "Mucho ruido y pocas nueces | Teatro La Risa"), e("Redes y prensa", "Teatro La Risa presenta MUCHO RUIDO Y POCAS NUECES", { lugar: "CorpArtes", horas: ["18:00"], precio: 9000, gratis: false })], HOY);
+  assert.deepEqual(r.map((x) => [x.fuente, x.horas, x.precio]), [["Ticketplus", ["18:00"], 9000]]);
+  assert.equal(limpiar([e("Ticketplus", "Jazz Club", { horas: ["20:00"] }), e("PortalTickets", "Jazz Club", { horas: ["23:00"], lugar: "Otro" })], HOY).length, 2);
+  assert.equal(limpiar([e("Ticketplus", "Abono temporada 2027")], HOY).length, 0);
 });

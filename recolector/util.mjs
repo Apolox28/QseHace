@@ -45,6 +45,8 @@ REGION_DE.set("puerto natales", REGION_DE.get("natales"));
 export function comunaDe(direccion = "") {
   const partes = (direccion ?? "").split(/,|\s[-–|]\s|\n/).reverse().map((p) => normal(p.replace(/\b\d{7}\b/g, "")));
   const halladas = partes.map((p) => REGION_DE.get(p)).filter(Boolean);
+  // "Puerto Varas, Los Lagos": al final va la región, que se llama igual que una comuna.
+  if (halladas.length > 1 && ["Los Lagos", "Aysén", "Valparaíso", "Coquimbo", "Antofagasta"].includes(halladas[0].comuna) && halladas[1] !== halladas[0]) return halladas[1];
   // "Las Condes, Santiago": Santiago ahí es la ciudad, no la comuna.
   if (halladas.length) return (halladas[0].comuna === "Santiago" && halladas.find((h) => h.region === halladas[0].region && h.comuna !== "Santiago")) || halladas[0];
   // "Teatro Municipal de Valparaíso", pero no "Avenida Concepción 120".
@@ -53,6 +55,16 @@ export function comunaDe(direccion = "") {
       const hallada = REGION_DE.get(p.slice(i + 4));
       if (hallada) return hallada;
     }
+  }
+  return null;
+}
+
+/** "Faro de La Serena" y "21K Puerto Montt" terminan en su comuna. */
+export function comunaAlFinal(s = "") {
+  const palabras = normal(s).split(" ");
+  for (let i = Math.max(0, palabras.length - 4); i < palabras.length; i++) {
+    const hallada = REGION_DE.get(palabras.slice(i).join(" "));
+    if (hallada) return hallada;
   }
   return null;
 }
@@ -129,7 +141,7 @@ export function describir(e, tipo = e.categoria === "Otros" ? "Actividad" : e.ca
 const CATEGORIAS = [
   ["Festivales", /festival|rockodromo|\bferia|carnaval|fiesta costumbrista|vendimia/],
   ["Cine", /\bcine|pelicula|documental|cortometraje|audiovisual/],
-  ["Deportes", /deport|futbol|basquet|tenis|running|corrida|lucha libre|automovil/],
+  ["Deportes", /deport|\btrail\b|\bmtb\b|mountain|marat(h?on)|\brun\b|\brunning\b|\d+k\b|climbing|escalada|boulder|skyrace|triat|ciclis|futbol|basquet|tenis|running|corrida|lucha libre|automovil/],
   ["Familia", /famili|infantil|\bnin[oa]s?\b|primera infancia/],
   ["Teatro y danza", /teatr|danza|ballet|circo|comedia|humor|stand ?up|opera|magia/],
   ["Talleres y charlas", /taller|curso|charla|libro|literatura|seminario|conferencia|conversatorio|laboratorio/],

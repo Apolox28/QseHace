@@ -1,0 +1,12 @@
+{
+  "https://ceina.cl/wp-json/wp/v2/cartelera": "Centro Cultural CEINA, Santiago",
+  "https://www.cclm.cl/wp-json/wp/v2/actividad": "Centro Cultural La Moneda, Santiago",
+  "https://cinetecanacional.gob.cl/wp-json/wp/v2/mec-events": "Cineteca Nacional, Santiago",
+  "https://www.teatro-nescafe-delasartes.cl/wp-json/wp/v2/evento": "Teatro Nescafé de las Artes, Providencia",
+  "https://www.ceacuchile.cl/wp-json/wp/v2/eventos": "Gran Sala Sinfónica Nacional, Providencia",
+  "https://culturapuertomontt.cl/wp-json/wp/v2/evento": "Casa del Arte Diego Rivera, Puerto Montt",
+  "https://www.mssa.cl/wp-json/wp/v2/exposiciones": "Museo de la Solidaridad Salvador Allende, Santiago",
+  "https://disfrutasantiago.cl/wp-json/wp/v2/mec-events": "",
+  "https://teatrodellago.cl/wp-json/tribe/events/v1/events": "Teatro del Lago, Frutillar",
+  "https://teatrofinisterrae.cl/wp-json/tribe/events/v1/events": "Teatro Finis Terrae, Providencia"
+}
