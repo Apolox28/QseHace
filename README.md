@@ -1,37 +1,60 @@
-# QseHace
+<p align="center">
+  <img src="docs/logo.png" width="180" alt="QseHace">
+</p>
 
-Panoramas gratis y pagados en todo Chile, renovados cada día. App para iOS 15 o superior.
+<h1 align="center">QseHace</h1>
 
-- `recolector/`: programa Node que reúne los panoramas y escribe `datos/eventos.json`.
-- `datos/`: lo recolectado y la lista de regiones, ciudades y comunas. Cada renovación suma lo nuevo a `eventos.json`; lo que pasa de fecha va a `historial.json` por 90 días. `afiches.json` recuerda el texto leído de cada imagen.
-- `QseHace/`: la app SwiftUI, que descarga `datos/eventos.json` cada vez que se abre. "Mi agenda" y sus recordatorios viven solo en el teléfono.
-- `.github/workflows/`: `recolectar.yml` renueva los datos cada madrugada; `compilar.yml` prueba la app y genera un IPA sin firmar.
+<h3 align="center">Todo lo que hay para hacer en Chile. Gratis, sin cuentas y sin anuncios.</h3>
 
-## Fuentes
+<p align="center">
+  <a href="https://github.com/Apolox28/QseHace/releases/latest"><img src="https://img.shields.io/github/v/release/Apolox28/QseHace?label=versi%C3%B3n%20actual&color=d72638&style=for-the-badge" alt="Versión actual"></a>
+</p>
 
-| Fuente | Cómo se lee | Necesita clave |
-|---|---|---|
-| Chile Cultura, Ticketplus, PuntoTicket, PortalTickets, Eventbrite, Cinemark, Cine Arte de Viña, Eventrid, Welcu, TicketPro, TelónTicket y los espacios culturales de `recolector/sitios.json` | Páginas públicas permitidas por su `robots.txt` | No |
-| Instagram (unas 90 cuentas culturales) | API oficial Business Discovery | `INSTAGRAM_TOKEN`, `INSTAGRAM_USER_ID` |
-| Prensa (La Tercera Finde, Chile es Tuyo, Ministerio de las Culturas y otras) | RSS y notas | No |
+<p align="center">
+  <a href="https://github.com/Apolox28/QseHace/releases/latest/download/QseHace.ipa"><b>⬇️ Descargar QseHace.ipa</b></a>
+  &nbsp;·&nbsp; iOS 15 o superior
+</p>
 
-Nada depende de servicios de inteligencia artificial ni de pago: Instagram y la prensa se leen con reglas (`leerTexto`). Solo entienden lo escrito en el texto; una fecha que aparece únicamente dentro del afiche se pierde.
+<p align="center">
+  <img src="docs/pantallas.png" alt="Pantallas de QseHace: lista de panoramas, lugares para seguir, calendario y agenda">
+</p>
 
-Para agregar una cuenta de Instagram, súmala en `recolector/cuentas.json` como `"cuenta": "Lugar, Comuna"`. Debe ser una cuenta profesional.
+---
 
-## Puesta en marcha
+## Instalar
 
-1. Sube el proyecto a un repositorio **público** `Apolox28/QseHace` (la app lee los datos desde ahí; si cambia el nombre, ajusta `Almacen.origen`).
-2. En *Settings > Secrets and variables > Actions* agrega las claves de la tabla. Sin ellas funcionan igual las fuentes de la primera fila.
-3. En *Actions*, ejecuta "Renovar panoramas". La primera vez tarda más de una hora, porque Chile Cultura pide 10 segundos entre páginas; después solo se leen las fichas nuevas.
-4. Abre `QseHace.xcodeproj` con Xcode 16 o superior, elige tu equipo de firma y ejecuta.
+1. Descarga **[QseHace.ipa](https://github.com/Apolox28/QseHace/releases/latest/download/QseHace.ipa)** desde el iPhone.
+2. Ábrelo con **TrollStore** y pulsa *Install*.
 
-## En tu computador
+¿No tienes TrollStore? Instálala con Sideloadly o AltStore.
 
-```
-cd recolector
-npm test
-npm start
-```
+## Qué puedes hacer
 
-`node recolector.mjs Cinemark` corre una sola fuente; `MAX_PAGINAS=2` limita la lectura para probar.
+**🎭 Encontrar panoramas**
+- Cine, música, teatro, festivales, arte y más
+- Primero lo de hoy, después lo de los próximos días
+- Con descripción, precio y afiche o foto de portada
+
+**📍 Elegir dónde**
+- Tu región, ciudad o comuna, o todo Chile
+- Mapa y ruta directa en Apple Maps
+
+**🔎 Filtrar**
+- Gratis o pagado, y por tipo de actividad
+- Hoy, mañana o cualquier día del calendario
+
+**🔔 No perderte nada**
+- Sigue tus lugares favoritos: lo nuevo aparece primero y con aviso
+- Agrega panoramas a tu agenda y recibe recordatorios
+- Enlace directo a las entradas o a más información
+- Historial de los panoramas que ya pasaron
+
+## De dónde salen
+
+De ticketeras, cines, espacios culturales, prensa y 166 cuentas de Instagram. También se leen las fechas y horas escritas en los afiches. La app descarga los panoramas nuevos sin que tengas que actualizarla.
+
+¿Quieres ver cómo funciona por dentro o agregar un lugar? Lee la [guía de desarrollo](docs/DESARROLLO.md).
+
+---
+
+<sub>QseHace es un proyecto independiente y no tiene relación con los lugares, ticketeras ni redes que aparecen en la app. Confirma siempre fecha, hora y precio en el enlace de cada panorama.</sub>
