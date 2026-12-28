@@ -29,7 +29,7 @@ struct DetalleView: View {
                         Text(panorama.descripcion).textSelection(.enabled)
                     }
                     if !donde.isEmpty { ubicacion }
-                    Text("Fuente: \(panorama.fuente). Confirma fecha y precio antes de ir.")
+                    Text("Fuente: \(deInstagram ? "Instagram" : panorama.fuente). Confirma fecha y precio antes de ir.")
                         .font(.footnote).foregroundColor(.secondary)
                 }
                 .padding(.horizontal)
@@ -67,8 +67,7 @@ struct DetalleView: View {
     private var acciones: some View {
         VStack(spacing: 10) {
             Link(destination: panorama.url) {
-                Label(panorama.gratis == false ? "Comprar entradas" : "Más información",
-                      systemImage: panorama.gratis == false ? "ticket" : "safari")
+                Label(enlace.texto, systemImage: enlace.icono)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -111,6 +110,13 @@ struct DetalleView: View {
         }
     }
 
+    private var deInstagram: Bool { panorama.url.host?.hasSuffix("instagram.com") == true }
+
+    private var enlace: (texto: String, icono: String) {
+        if deInstagram { return ("Ver en Instagram", "safari") }
+        return panorama.gratis == false ? ("Comprar entradas", "ticket") : ("Más información", "safari")
+    }
+
     private var fechas: String {
         let inicio = Dia.titulo(panorama.inicio, ahora: Date())
         return panorama.inicio == panorama.fin ? inicio : "\(inicio) al \(Dia.breve(panorama.fin))"
@@ -146,7 +152,7 @@ struct DetalleView: View {
 }
 
 /// Para lo que dura varios días: qué día quiere ir.
-private struct ElegirDiaView: View {
+struct ElegirDiaView: View {
     let panorama: Panorama
     let alElegir: (String) -> Void
     @State private var dia = Date()

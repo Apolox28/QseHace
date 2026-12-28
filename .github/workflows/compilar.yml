@@ -18,13 +18,14 @@ jobs:
           xcodebuild test -derivedDataPath pruebas -project QseHace.xcodeproj -scheme QseHace -destination "platform=iOS Simulator,id=$id"
       - name: Captura de pantalla
         run: |
+          mkdir -p /tmp/capturas
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" pruebas/Build/Products/Debug-iphonesimulator/QseHace.app
           xcrun simctl launch "$id" com.qsehace.app
           sleep 25
-          xcrun simctl io "$id" screenshot captura.png
+          xcrun simctl io "$id" screenshot /tmp/capturas/0-app.png
       - uses: actions/upload-artifact@v4
-        with: { name: captura, path: captura.png }
+        with: { name: captura, path: /tmp/capturas }
       - name: IPA sin firmar
         run: |
           xcodebuild build -project QseHace.xcodeproj -scheme QseHace -configuration Release -sdk iphoneos -derivedDataPath salida CODE_SIGNING_ALLOWED=NO

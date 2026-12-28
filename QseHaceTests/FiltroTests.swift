@@ -25,6 +25,13 @@ final class FiltroTests: XCTestCase {
         XCTAssertEqual(ids(lista), [["hoy", "expo", "cine"], ["manana"]])
     }
 
+    func testLoQueYaTerminoHoyNoAparece() {
+        // Son las 23:30: lo de las 20:00 ya pasó; lo de las 21:00 puede seguir y mañana no se ve afectado.
+        let lista = [p("tarde", "2026-12-27", horas: ["15:00", "20:00"]), p("noche", "2026-12-27", horas: ["15:00", "21:00"]),
+                     p("manana", "2026-12-28", horas: ["10:00"]), p("sin hora", "2026-12-27")]
+        XCTAssertEqual(ids(lista), [["noche", "sin hora"], ["manana"]])
+    }
+
     func testFiltrosDeFecha() {
         let lista = [p("dom", "2026-12-27"), p("lun", "2026-12-28"), p("expo", "2026-12-01", "2026-12-28")]
         XCTAssertEqual(ids(lista) { $0.cuando = .hoy }, [["dom", "expo"]])

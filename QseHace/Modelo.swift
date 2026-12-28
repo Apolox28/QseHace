@@ -169,7 +169,12 @@ struct Filtro {
         }
         let texto = busqueda.trimmingCharacters(in: .whitespaces)
 
+        // Lo de hoy desaparece tres horas después de su último horario.
+        let limite = Dia.calendario.dateComponents([.hour, .minute], from: ahora)
+        let terminado = String(format: "%02d:%02d", limite.hour! - 3, limite.minute!)
+
         let visibles = todos.filter { p in
+            if p.fin == hoy, limite.hour! >= 3, let ultima = p.horas.max(), ultima < terminado { return false }
             guard p.fin >= rango.lowerBound, p.inicio <= rango.upperBound,
                   zona.incluye(p, ciudades: ciudades),
                   categoria == nil || p.categoria == categoria else { return false }
