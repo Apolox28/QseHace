@@ -91,6 +91,23 @@ const lugarUnico = (lugar, comuna) =>
   ALIAS.find(([re, , solo]) => re.test(normal(lugar)) && (!solo || solo === comuna))?.[1] ?? lugar.replaceAll("|", "·");
 const minusculas = (s) => s.match(/\p{Ll}/gu)?.length ?? 0;
 
+/** La misma exposición anunciada tres veces: queda la que abarca a las otras, salvo que la boletería diga fechas más precisas que una red social. */
+function sinContenidos(eventos) {
+  const grupos = Map.groupBy(eventos, (e) => [normal(e.titulo), normal(e.lugar)].join("|"));
+  const sobra = new Set();
+  const deRedes = (e) => e.fuente === "Redes y prensa";
+  for (const grupo of grupos.values())
+    for (const a of grupo)
+      for (const b of grupo) {
+        if (a === b || sobra.has(a) || sobra.has(b) || a.inicio > b.inicio || a.fin < b.fin) continue;
+        const [queda, sale] = deRedes(a) && !deRedes(b) ? [b, a] : [a, b];
+        if (!queda.horas.length) queda.horas = sale.horas;
+        queda.imagen ??= sale.imagen;
+        sobra.add(sale);
+      }
+  return eventos.filter((e) => !sobra.has(e));
+}
+
 /** Suma lo recién leído a lo que ya se sabía: lo anterior sigue hasta que pasa su fecha, aunque la fuente deje de mostrarlo. */
 export function sumar(previos, nuevos, hoy, ahora) {
   // Si la misma página se volvió a leer manda lo nuevo: pudo cambiar de fecha.
@@ -136,7 +153,7 @@ export function limpiar(eventos, hoy) {
       unicos.set(id, { ...e, id, url, titulo: tituloLimpio(e.titulo), descripcion, direccion, imagen: urlSegura(e.imagen) });
     }
   }
-  return sinRepetidos([...unicos.values()]).sort((a, b) => a.inicio.localeCompare(b.inicio) || a.titulo.localeCompare(b.titulo));
+  return sinContenidos(sinRepetidos([...unicos.values()])).sort((a, b) => a.inicio.localeCompare(b.inicio) || a.titulo.localeCompare(b.titulo));
 }
 
 async function principal() {

@@ -138,3 +138,11 @@ test("lo nuevo se suma, lo pasado va al historial y los lugares tienen un solo n
   assert.equal(archivar(h, previos, "2026-12-28").length, 1);
   assert.equal(archivar(h, [], "2027-06-01").length, 0);
 });
+
+test("lo anunciado varias veces queda una sola vez", () => {
+  const e = (inicio, fin, fuente, horas = []) => ({ titulo: "La jaula", url: "https://a.cl/" + inicio + fuente.length, descripcion: "", inicio, fin, horas, lugar: "Museo", direccion: "", comuna: "Santiago", gratis: null, precio: null, imagen: null, lat: null, lon: null, fuente });
+  const fechas = (...l) => limpiar(l, "2026-12-01").map((x) => [x.inicio, x.fin, x.horas]);
+  assert.deepEqual(fechas(e("2026-12-08", "2027-04-11", "Redes y prensa", ["17:00"]), e("2026-12-02", "2027-04-11", "Redes y prensa")), [["2026-12-02", "2027-04-11", ["17:00"]]]);
+  assert.deepEqual(fechas(e("2026-12-22", "2027-01-28", "Redes y prensa"), e("2027-01-28", "2027-01-28", "TelónTicket", ["20:00"])), [["2027-01-28", "2027-01-28", ["20:00"]]]);
+  assert.equal(fechas(e("2027-01-08", "2027-01-08", "x"), e("2027-01-09", "2027-01-09", "x")).length, 2);
+});
