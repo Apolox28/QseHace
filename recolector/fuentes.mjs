@@ -478,7 +478,7 @@ export function leerTexto(t, hoy) {
   const descripcion = sinAdornos(cuerpo.replace(/\n+/g, " ")).slice(0, 1500);
   const base = {
     descripcion,
-    lugar: (enSede ? t.sede : direccion).split(/[,|(·•]|(?<=\p{Ll}{3})\.\s/u)[0].trim(),
+    lugar: (enSede ? t.sede : direccion).split(/[,|(·•]|(?<!\b(?:Avda?|Pdte|Sta|Sto|Gral|Dr))\.\s/iu)[0].trim(),
     direccion: aqui ? direccion : t.sede,
     ...lugar,
     gratis: precios.length ? false : libre ? true : null,
