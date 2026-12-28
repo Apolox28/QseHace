@@ -146,3 +146,11 @@ test("lo anunciado varias veces queda una sola vez", () => {
   assert.deepEqual(fechas(e("2026-12-22", "2027-01-28", "Redes y prensa"), e("2027-01-28", "2027-01-28", "TelónTicket", ["20:00"])), [["2027-01-28", "2027-01-28", ["20:00"]]]);
   assert.equal(fechas(e("2027-01-08", "2027-01-08", "x"), e("2027-01-09", "2027-01-09", "x")).length, 2);
 });
+
+test("una palabra al final no anula la invitación", () => {
+  const leer = (cuerpo) => leerTexto({ url: "https://www.instagram.com/p/x/", publicado: "2026-12-22", sede: "MAC, Santiago", cuerpo }, "2026-12-28").length;
+  const obra = "Guardapelo en el hall del museo\nFunción el 8 de enero, 19:00 horas. ".padEnd(220, "Danza. ");
+  assert.equal(leer(obra + "Agradecemos a la convocatoria del Ministerio."), 1);
+  assert.equal(leer("¡CONVOCATORIA ABIERTA! " + obra), 0);
+  assert.equal(leer(obra + "Función suspendida."), 0);
+});

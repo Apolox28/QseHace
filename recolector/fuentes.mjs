@@ -522,7 +522,7 @@ async function publicacionesInstagram() {
         continue;
       }
       for (const m of j.business_discovery?.media?.data ?? []) {
-        if (m.caption) salida.push({ url: m.permalink, publicado: m.timestamp.slice(0, 10), cuerpo: m.caption, sede, imagen: m.media_type === "VIDEO" ? null : m.media_url });
+        if (m.caption) salida.push({ cuenta, url: m.permalink, publicado: m.timestamp.slice(0, 10), cuerpo: m.caption, sede, imagen: m.media_type === "VIDEO" ? null : m.media_url });
       }
     } catch (e) {
       console.warn(`  @${cuenta}: ${e.name}`);
@@ -557,7 +557,7 @@ async function articulos() {
 
 const DIA = "lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo";
 const NO_ES_PANORAMA = /sorte(?:o|amos|aremos)|concurso (?:abierto|en redes)|convocatoria|postula|ganador|boleter[ií]a estar[aá] abierta|se realiz[oó]|trabaja con nosotros|cancelad|suspendid|agradecemos|as[ií] (?:fue|se vivi|vivimos)|revive/i;
-const INVITA = /entrada|ticket|gratis|gratuit|liberad|inscri|funci[oó]n|concierto|en vivo|taller|exposici[oó]n|estreno|obra|festival|te esperamos|ven a|cartelera|\bhrs?\b/i;
+const INVITA = /entrada|ticket|gratis|gratuit|liberad|inscri|funci[oó]n|concierto|en vivo|taller|exposici[oó]n|estreno|obra|festival|te esperamos|ven a|cartelera|masterclass|\bshow\b|m[uú]sica|celebraremos|\bhrs?\b/i;
 
 /** "20 hrs", "8 PM" y "20:30" a HH:MM. */
 const horasDe = (s) => {
@@ -627,7 +627,8 @@ function tituloDe(lineas, tieneFecha) {
  */
 export function leerTexto(t, hoy) {
   const cuerpo = t.cuerpo.normalize("NFKC"); // Las letras "decoradas" de Instagram vuelven a ser letras.
-  if (NO_ES_PANORAMA.test(cuerpo) || !INVITA.test(cuerpo)) return [];
+  // Solo el comienzo: "agradecemos a…" o "convocatoria" al final de una invitación no la anulan.
+  if (NO_ES_PANORAMA.test(cuerpo.slice(0, 200)) || /cancelad|suspendid|postula|haremos una pausa/i.test(cuerpo) || !INVITA.test(cuerpo)) return [];
   const lineas = cuerpo.split(/\n+/).map((l) => l.trim()).filter(Boolean);
   const vigentes = (s) => tramos(conFechas(s, t.publicado), t.publicado).filter((f) => f.fin >= hoy && f.inicio <= sumarDias(hoy, 400));
 
@@ -680,6 +681,9 @@ export async function redesYPrensa({ previos, hoy }) {
     return !vistos.has(clave) && vistos.add(clave);
   });
   console.log(`  ${textos.length} textos leídos`);
+  // Para saber qué cuentas aportan: publicaciones recientes leídas > panoramas vigentes.
+  const porCuenta = Object.entries(Object.groupBy(textos.filter((t) => t.cuenta), (t) => t.cuenta));
+  console.log(`  Instagram, ${porCuenta.length} cuentas: ${porCuenta.map(([c, suyos]) => `@${c} ${suyos.length}>${salida.filter((e) => suyos.some((t) => t.url === e.url)).length}`).join(", ")}`);
   const releidos = new Set(textos.map((t) => t.url));
   return [...previos.filter((e) => !releidos.has(e.url)), ...salida];
 }
