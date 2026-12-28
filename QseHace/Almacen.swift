@@ -12,7 +12,7 @@ final class Almacen: ObservableObject {
         .appendingPathComponent("eventos.json")
 
     /// Lo último descargado o, en el primer uso, los datos incluidos en la app.
-    private func leerLocales() async {
+    func leerLocales() async {
         let locales = [copia, Bundle.main.url(forResource: "eventos", withExtension: "json")].compactMap { $0 }
         publicacion = await Task.detached(priority: .userInitiated) {
             locales.compactMap { try? Publicacion.leer(Data(contentsOf: $0)) }.max { $0.generado < $1.generado }

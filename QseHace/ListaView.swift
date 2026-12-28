@@ -92,6 +92,7 @@ struct ListaView: View {
         .onChange(of: filtro.zona) { zonaGuardada = (try? JSONEncoder().encode($0)) ?? Data() }
         // Al abrir la app o volver a ella: "hoy" puede haber cambiado y haber datos nuevos.
         .task(id: fase) {
+            if almacen.publicacion == nil { await almacen.leerLocales() }
             guard fase == .active else { return }
             ahora = Date()
             await almacen.actualizar()
