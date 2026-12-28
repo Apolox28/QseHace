@@ -39,6 +39,10 @@ final class CapturasTests: XCTestCase {
             NavigationView { DetalleView(panorama: p) }.navigationViewStyle(.stack).environmentObject(agenda)
         }
 
+        // Sin región guardada la lista abre la bienvenida. Al terminar se borra, para que 0-app la muestre de verdad.
+        try await capturar("12-bienvenida", BienvenidaView { _ in }, espera: 2)
+        UserDefaults.standard.set(try JSONEncoder().encode(Zona.region("Valparaíso")), forKey: "zona")
+        defer { UserDefaults.standard.removeObject(forKey: "zona") }
         try await capturar("1-lista", ListaView().environmentObject(agenda), alto: 1500, espera: 10)
         try await capturar("2-lista-oscura", ListaView().environmentObject(agenda), oscuro: true)
         try await capturar("3-detalle", detalle(conMapa), alto: 1500, espera: 10)

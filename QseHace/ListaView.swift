@@ -15,6 +15,9 @@ struct ListaView: View {
     @AppStorage("zona") private var zonaGuardada = Data()
     @Environment(\.scenePhase) private var fase
 
+    /// La primera vez no hay zona guardada, y eso abre la elección de región.
+    private func guardar(_ zona: Zona) { zonaGuardada = (try? JSONEncoder().encode(zona)) ?? Data() }
+
     private var eventos: [Panorama] { almacen.publicacion?.eventos ?? [] }
 
     private struct Pedido: Hashable {
@@ -89,7 +92,11 @@ struct ListaView: View {
             if soloGratis { filtro.precio = .gratis }
         }
         .task(id: pedido) { await calcular(pedido) }
-        .onChange(of: filtro.zona) { zonaGuardada = (try? JSONEncoder().encode($0)) ?? Data() }
+        .onChange(of: filtro.zona) { guardar($0) }
+        .fullScreenCover(isPresented: .constant(zonaGuardada.isEmpty)) {
+            // Se guarda aquí también: elegir "todo Chile" no cambia el filtro y onChange no avisaría.
+            BienvenidaView { filtro.zona = $0; guardar($0) }
+        }
         // Al abrir la app o volver a ella: "hoy" puede haber cambiado y haber datos nuevos.
         .task(id: fase) {
             if almacen.publicacion == nil { await almacen.leerLocales() }

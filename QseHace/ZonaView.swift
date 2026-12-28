@@ -52,3 +52,29 @@ struct ZonaView: View {
         .accessibilityAddTraits(opcion == zona ? .isSelected : [])
     }
 }
+
+/// Solo la primera vez que se abre la app.
+struct BienvenidaView: View {
+    let elegir: (Zona) -> Void
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section {
+                    ForEach(Territorio.chile.regiones, id: \.self) { region in
+                        Button { elegir(.region(region.nombre)) } label: {
+                            Text(region.nombre).foregroundColor(.primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                } header: {
+                    Text("Así verás lo que hay cerca de ti. Puedes cambiarla cuando quieras.")
+                        .font(.subheadline).textCase(nil)
+                }
+            }
+            .navigationTitle("Elige tu región")
+            .toolbar { Button("Ver todo Chile") { elegir(.todoChile) } }
+        }
+        .navigationViewStyle(.stack)
+    }
+}

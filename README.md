@@ -11,7 +11,7 @@ Panoramas gratis y pagados en todo Chile, renovados cada día. App para iOS 15 o
 
 | Fuente | Cómo se lee | Necesita clave |
 |---|---|---|
-| Chile Cultura, Ticketplus, PuntoTicket, PortalTickets, Eventbrite, Cinemark, Cine Arte de Viña | Páginas públicas permitidas por su `robots.txt` | No |
+| Chile Cultura, Ticketplus, PuntoTicket, PortalTickets, Eventbrite, Cinemark, Cine Arte de Viña, Eventrid, Welcu, TicketPro, TelónTicket y los espacios culturales de `recolector/sitios.json` | Páginas públicas permitidas por su `robots.txt` | No |
 | Instagram (unas 90 cuentas culturales) | API oficial Business Discovery | `INSTAGRAM_TOKEN`, `INSTAGRAM_USER_ID` |
 | Prensa (La Tercera Finde, Chile es Tuyo, Ministerio de las Culturas y otras) | RSS y notas | No |
 
