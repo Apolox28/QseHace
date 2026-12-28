@@ -44,7 +44,9 @@ REGION_DE.set("puerto natales", REGION_DE.get("natales"));
 /** Busca la comuna en una dirección separada por comas o guiones, partiendo por el final. */
 export function comunaDe(direccion = "") {
   const partes = (direccion ?? "").split(/,|\s[-–|]\s|\n/).reverse().map((p) => normal(p.replace(/\b\d{7}\b/g, "")));
-  for (const p of partes) if (REGION_DE.has(p)) return REGION_DE.get(p);
+  const halladas = partes.map((p) => REGION_DE.get(p)).filter(Boolean);
+  // "Las Condes, Santiago": Santiago ahí es la ciudad, no la comuna.
+  if (halladas.length) return (halladas[0].comuna === "Santiago" && halladas.find((h) => h.region === halladas[0].region && h.comuna !== "Santiago")) || halladas[0];
   // "Teatro Municipal de Valparaíso", pero no "Avenida Concepción 120".
   for (const p of partes) {
     for (let i = p.indexOf(" de "); i >= 0; i = p.indexOf(" de ", i + 1)) {
@@ -67,8 +69,9 @@ export const hoyEnChile = (d = new Date()) => d.toLocaleDateString("en-CA", { ti
 
 export const sumarDias = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-const RE_FECHA = /((?:\d{1,2}\s*(?:,|y|e|al?|hasta el|[-–])\s*)*\d{1,2})\s+(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-z]*\.?(?:\s*(?:del?\s+)?(20\d\d))?/gi;
+export const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+// Meses completos o su abreviatura: "2 marionetas" y "18 mayores" no son fechas.
+const RE_FECHA = /(?<!\d)((?:\d{1,2}\s*(?:,|y|e|al?|hasta el|[-–])\s*)*\d{1,2})\s+(?:de\s+)?(ene(?:ro)?|feb(?:rero)?|mar(?:zo)?|abr(?:il)?|mayo?|jun(?:io)?|jul(?:io)?|ago(?:sto)?|sept?(?:iembre)?|oct(?:ubre)?|nov(?:iembre)?|dic(?:iembre)?)(?![\p{L}])\.?(?:\s*(?:del?\s+)?(20\d\d))?/giu;
 const RANGO = /^\s*(?:al?|hasta(?:\s+el)?|[-–])\s*$/i;
 
 /** "27 y 29 de enero" son dos fechas sueltas; "27 al 29 de enero", un rango. */
@@ -78,7 +81,7 @@ export function tramos(frase, hoy) {
   // Sin día de la semana, "viernes 8 - sábado 9 de enero" se lee como rango.
   const s = frase.replace(/\b(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\b/gi, "");
   for (const m of s.matchAll(RE_FECHA)) {
-    const mes = String(MESES.indexOf(m[2].toLowerCase()) + 1).padStart(2, "0");
+    const mes = String(MESES.indexOf(m[2].slice(0, 3).toLowerCase()) + 1).padStart(2, "0");
     const iso = (dia) => {
       const resto = `-${mes}-${dia.padStart(2, "0")}`;
       if (m[3]) return m[3] + resto;
@@ -142,4 +145,3 @@ export function categoriaDe(...pistas) {
   }
   return "Otros";
 }
-export const NOMBRES_CATEGORIA = [...CATEGORIAS.map(([c]) => c), "Otros"];

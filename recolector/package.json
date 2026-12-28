@@ -5,8 +5,5 @@
   "scripts": {
     "start": "node recolector.mjs",
     "test": "node --test"
-  },
-  "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0"
   }
 }

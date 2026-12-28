@@ -12,10 +12,12 @@ Panoramas gratis y pagados en todo Chile, renovados cada día. App para iOS 15 o
 | Fuente | Cómo se lee | Necesita clave |
 |---|---|---|
 | Chile Cultura, Ticketplus, PuntoTicket, PortalTickets, Eventbrite, Cinemark, Cine Arte de Viña | Páginas públicas permitidas por su `robots.txt` | No |
-| Instagram (19 cuentas culturales) | API oficial Business Discovery | `INSTAGRAM_TOKEN`, `INSTAGRAM_USER_ID`, `ANTHROPIC_API_KEY` |
-| Prensa y webs (La Tercera Finde, Chile es Tuyo, Ministerio de las Culturas y su Rockódromo, GAM y otras) | RSS y páginas | `ANTHROPIC_API_KEY` |
+| Instagram (unas 90 cuentas culturales) | API oficial Business Discovery | `INSTAGRAM_TOKEN`, `INSTAGRAM_USER_ID` |
+| Prensa (La Tercera Finde, Chile es Tuyo, Ministerio de las Culturas y otras) | RSS y notas | No |
 
-Instagram y la prensa son texto libre: Claude extrae de ahí fecha, lugar y precio. Las cuentas y sitios se editan al inicio de la última sección de `recolector/fuentes.mjs`.
+Nada depende de servicios de inteligencia artificial ni de pago: Instagram y la prensa se leen con reglas (`leerTexto`). Solo entienden lo escrito en el texto; una fecha que aparece únicamente dentro del afiche se pierde.
+
+Para agregar una cuenta de Instagram, súmala en `recolector/cuentas.json` como `"cuenta": "Lugar, Comuna"`. Debe ser una cuenta profesional.
 
 ## Puesta en marcha
 
@@ -28,7 +30,6 @@ Instagram y la prensa son texto libre: Claude extrae de ahí fecha, lugar y prec
 
 ```
 cd recolector
-npm ci
 npm test
 npm start
 ```

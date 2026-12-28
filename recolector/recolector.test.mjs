@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { tramos, comunaDe, regionDe, horas, texto, categoriaDe, finDe, punto, describir } from "./util.mjs";
-import { validarExtraido } from "./fuentes.mjs";
+import { leerTexto } from "./fuentes.mjs";
 import { limpiar, urlSegura } from "./recolector.mjs";
 
 const HOY = "2026-12-27";
@@ -70,12 +70,28 @@ test("término, coordenadas y descripción", () => {
   assert.equal(describir({ ...e, descripcion: armada }), armada);
 });
 
-test("lo que extrae Claude se valida", () => {
-  const lote = [{ url: "https://instagram.com/p/1" }];
-  const e = { texto: 0, titulo: "T", descripcion: "", inicio: "2027-01-02", fin: "2027-01-02", hora: "20:00", lugar: "GAM", comuna: "Santiago", gratis: null, precio: 5000, categoria: "Música" };
-  assert.equal(validarExtraido(e, lote, HOY).region, "Metropolitana");
-  assert.equal(validarExtraido(e, lote, HOY).gratis, false);
-  for (const malo of [{ texto: 9 }, { inicio: "mañana" }, { fin: "2027-01-01" }, { comuna: "Narnia" }, { inicio: "2029-01-01", fin: "2029-01-01" }]) {
-    assert.equal(validarExtraido({ ...e, ...malo }, lote, HOY), null);
+test("publicaciones de Instagram, leídas con reglas", () => {
+  const t = (cuerpo, sede = "Casa Prisma, Valparaíso") => leerTexto({ url: "https://instagram.com/p/1", publicado: "2026-12-26", cuerpo, sede }, HOY);
+  const [a] = t("🔥 VIERNES 8 DE ENERO 🔥\nNoche de Cumbia con Los Vecinos\n⏰ 21 hrs\n🎟️ Preventa $5.000 / Puerta $8.000\n#valpo #cumbia");
+  assert.equal(a.titulo, "Noche de Cumbia con Los Vecinos");
+  assert.deepEqual([a.inicio, a.horas, a.precio, a.gratis, a.comuna, a.lugar, a.categoria], ["2027-01-08", ["21:00"], 5000, false, "Valparaíso", "Casa Prisma", "Música"]);
+  const [b] = t("Obra Hamlet\nMañana, 8:30 pm. Entrada liberada\n📍 Teatro Pompeya, Villa Alemana");
+  assert.deepEqual([b.inicio, b.horas, b.gratis, b.lugar, b.comuna], ["2026-12-27", ["20:30"], true, "Teatro Pompeya", "Villa Alemana"]);
+  const mes = t("Cartelera de enero\n02/01 Cine club: Machuca 19:00\n09/01 Taller de grabado 11:00\n15/01 Tango en vivo 20:30\n22/01 Jazz al patio 21:00");
+  assert.deepEqual(mes.map((e) => [e.inicio, e.titulo, e.horas[0]]).slice(0, 2), [["2027-01-02", "Cine club: Machuca", "19:00"], ["2027-01-09", "Taller de grabado", "11:00"]]);
+  assert.equal(mes.length, 4);
+  const [c] = t("¡Nos vemos pronto! Te esperamos con música\n🎹 PIOTR PAWLAK • RECITAL DE PIANO\n🗓️ 26 de enero | 20:00 hrs\n📍 Teatro CA660. Rosario Norte 660, Las Condes, Santiago.");
+  assert.deepEqual([c.titulo, c.inicio, c.lugar, c.comuna], ["PIOTR PAWLAK • RECITAL DE PIANO", "2027-01-26", "Teatro CA660", "Las Condes"]);
+  const [d] = t("Exposición de grabados porteños\nAbierta hasta el 5 de marzo");
+  assert.deepEqual([d.inicio, d.fin], ["2026-12-26", "2027-03-05"]);
+  assert.equal(t("Tocata este domingo a las 19:00 hrs, entrada liberada")[0].inicio, "2026-12-27");
+  for (const nada of ["Sorteo de entradas para el 8 de enero", "Concierto increíble el 3 de diciembre", "Entradas: 18 mayores y 2 marionetas"]) assert.deepEqual(t(nada), []);
+  assert.deepEqual(t("Concierto el 8 de enero, 20:00 hrs", ""), []); // Sin lugar conocido no se publica.
+});
+
+test("cuentas: cada sede termina en una comuna real", () => {
+  for (const [cuenta, sede] of Object.entries(JSON.parse(readFileSync(new URL("cuentas.json", import.meta.url))))) {
+    assert.match(cuenta, /^[\w.]+$/);
+    if (sede) assert.ok(comunaDe(sede), sede);
   }
 });

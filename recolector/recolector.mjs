@@ -2,7 +2,7 @@
 // Uso: node recolector.mjs [fuente ...]   MAX_PAGINAS=2 limita la lectura para probar.
 import { readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { hash, normal, describir, hoyEnChile, sumarDias } from "./util.mjs";
+import { hash, normal, describir, hoyEnChile } from "./util.mjs";
 import * as fuentes from "./fuentes.mjs";
 
 const FUENTES = {
@@ -39,10 +39,8 @@ export function limpiar(eventos, hoy) {
 
 async function principal() {
   const archivo = new URL("../datos/eventos.json", import.meta.url);
-  const estado = new URL("../datos/vistos.json", import.meta.url);
   const hoy = hoyEnChile();
   const previos = existsSync(archivo) ? JSON.parse(readFileSync(archivo, "utf8")).eventos : [];
-  const vistos = existsSync(estado) ? JSON.parse(readFileSync(estado, "utf8")) : {};
   const pedidas = process.argv.slice(2);
   const maxPaginas = +process.env.MAX_PAGINAS || undefined;
 
@@ -52,7 +50,7 @@ async function principal() {
       const suyos = previos.filter((e) => e.fuente === fuente);
       if (pedidas.length && !pedidas.includes(fuente)) return { eventos: suyos, ok: true };
       try {
-        const eventos = (await leer({ previos: suyos, hoy, vistos, maxPaginas })).map((e) => ({ ...e, fuente }));
+        const eventos = (await leer({ previos: suyos, hoy, maxPaginas })).map((e) => ({ ...e, fuente }));
         if (!eventos.length && suyos.length) throw new Error("no entregó nada; ¿cambió el sitio?");
         console.log(`${fuente}: ${eventos.length}`);
         return { eventos, ok: true };
@@ -66,13 +64,9 @@ async function principal() {
   if (!listas.some((l) => l.ok)) throw new Error("fallaron todas las fuentes");
 
   const eventos = limpiar(listas.flatMap((l) => l.eventos), hoy);
-  const guardar = (url, datos) => {
-    const temporal = new URL(url.href + ".tmp");
-    writeFileSync(temporal, JSON.stringify(datos));
-    renameSync(temporal, url);
-  };
-  guardar(archivo, { generado: new Date().toISOString().slice(0, 19) + "Z", eventos });
-  guardar(estado, Object.fromEntries(Object.entries(vistos).filter(([, dia]) => dia >= sumarDias(hoy, -60))));
+  const temporal = new URL(archivo.href + ".tmp");
+  writeFileSync(temporal, JSON.stringify({ generado: new Date().toISOString().slice(0, 19) + "Z", eventos }));
+  renameSync(temporal, archivo);
   console.log(`Total: ${eventos.length} panoramas desde ${hoy}`);
 }
 

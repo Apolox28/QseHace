@@ -14,10 +14,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: npm ci && npm test && npm start
+      - run: npm test && npm start
         working-directory: recolector
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
           INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
       - run: |
@@ -26,3 +25,11 @@ jobs:
           git add datos
           git commit -m "Panoramas del $(TZ=America/Santiago date +%F)" || exit 0
           git pull --rebase && git push
+      # Los datos ya se guardaron: esto falla a propósito para que GitHub te avise por correo.
+      - name: ¿Sigue vigente la clave de Instagram?
+        if: always()
+        run: |
+          curl -sf -o /dev/null --retry 3 -H "Authorization: Bearer $INSTAGRAM_TOKEN" "https://graph.facebook.com/$INSTAGRAM_USER_ID?fields=id" || { echo "::error::La clave de Instagram venció: genera otra y actualiza INSTAGRAM_TOKEN"; exit 1; }
+        env:
+          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+          INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
