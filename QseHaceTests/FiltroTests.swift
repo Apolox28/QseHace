@@ -25,6 +25,23 @@ final class FiltroTests: XCTestCase {
         XCTAssertEqual(ids(lista), [["hoy", "expo", "cine"], ["manana"]])
     }
 
+    func testTiposOcultosEnAjustes() {
+        let musica = p("m", "2026-12-28")
+        var f = Filtro()
+        f.ocultas = [musica.categoria]
+        let ahora = Dia.fecha("2026-12-27")!
+        XCTAssertTrue(f.secciones([musica], ciudades: [], ahora: ahora).isEmpty)
+        f.categoria = musica.categoria
+        XCTAssertEqual(f.secciones([musica], ciudades: [], ahora: ahora).count, 1)
+        XCTAssertEqual(Ajuste.lista("Cine|Otros"), ["Cine", "Otros"])
+    }
+
+    func testRecordatoriosPersonalizados() {
+        let g = Guardado(panorama: p("x", "2026-12-28", horas: ["20:00"]), dia: "2026-12-28")
+        let avisos = g.avisos(ahora: Dia.fecha("2026-12-27")!, diaAntes: false, horasPrevias: 3)
+        XCTAssertEqual(avisos.map { Dia.calendario.component(.hour, from: $0.fecha) }, [17])
+    }
+
     func testLoQueYaTerminoHoyNoAparece() {
         // Son las 23:30: lo de las 20:00 ya pasó; lo de las 21:00 puede seguir y mañana no se ve afectado.
         let lista = [p("tarde", "2026-12-27", horas: ["15:00", "20:00"]), p("noche", "2026-12-27", horas: ["15:00", "21:00"]),

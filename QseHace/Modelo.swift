@@ -142,12 +142,14 @@ enum Dia {
     }
 }
 
-struct Filtro {
+struct Filtro: Hashable {
     var zona = Zona.todoChile
     var precio = Precio.todo
     var cuando = Cuando.todos
     var categoria: String?
     var busqueda = ""
+    /// Tipos que el usuario apagó en Ajustes; elegir uno a mano lo muestra igual.
+    var ocultas: Set<String> = []
 
     struct Seccion: Identifiable {
         let id: String
@@ -177,7 +179,7 @@ struct Filtro {
             if p.fin == hoy, limite.hour! >= 3, let ultima = p.horas.max(), ultima < terminado { return false }
             guard p.fin >= rango.lowerBound, p.inicio <= rango.upperBound,
                   zona.incluye(p, ciudades: ciudades),
-                  categoria == nil || p.categoria == categoria else { return false }
+                  categoria.map({ $0 == p.categoria }) ?? !ocultas.contains(p.categoria) else { return false }
             switch precio {
             case .todo: break
             case .gratis: if p.gratis != true { return false }

@@ -53,6 +53,10 @@ final class CapturasTests: XCTestCase {
         for g in agenda.guardados where !previos.contains(g.id) { agenda.quitar(g.id) }
 
         try await capturar("8-zona", ZonaView(zona: .constant(.ciudad("Gran Valparaíso")), espacios: ["GAM"]), espera: 2)
+        try await capturar("10-ajustes", AjustesView().environmentObject(agenda).accentColor(Tono.azul.color).tint(Tono.azul.color), alto: 1500, espera: 2)
+        UserDefaults.standard.set(true, forKey: Ajuste.compacta)
+        try await capturar("11-lista-compacta", ListaView().environmentObject(agenda).accentColor(Tono.morado.color).tint(Tono.morado.color), espera: 8)
+        UserDefaults.standard.removeObject(forKey: Ajuste.compacta)
         try await capturar("9-elegir-dia", ElegirDiaView(panorama: deInstagram) { _ in }, espera: 2)
     }
 }

@@ -13,9 +13,9 @@ struct Guardado: Codable, Identifiable {
         let texto: String
     }
 
-    /// Uno el día anterior a las 19:00 y otro el mismo día: dos horas antes, o a las 9:00
+    /// Uno el día anterior y otro el mismo día: unas horas antes, o a las 9:00
     /// si no se sabe la hora o hay varias funciones.
-    func avisos(ahora: Date) -> [Aviso] {
+    func avisos(ahora: Date, diaAntes: Bool = true, horaAntes: Int = 19, horasPrevias: Int = 2) -> [Aviso] {
         guard let fecha = Dia.fecha(dia) else { return [] }
         func alas(_ hora: Int, _ minuto: Int = 0) -> Date {
             Dia.calendario.date(bySettingHour: hora, minute: minuto, second: 0, of: fecha)!
@@ -26,14 +26,12 @@ struct Guardado: Codable, Identifiable {
         if panorama.horas.count == 1 {
             let partes = panorama.horas[0].split(separator: ":").compactMap { Int($0) }
             if partes.count == 2 {
-                mismoDia = alas(partes[0], partes[1]).addingTimeInterval(-2 * 3600)
+                mismoDia = alas(partes[0], partes[1]).addingTimeInterval(Double(-horasPrevias) * 3600)
                 texto = "Es hoy a las \(panorama.horas[0])\(lugar)."
             }
         }
-        return [
-            Aviso(id: id + "-antes", fecha: Dia.sumar(-1, a: alas(19)), texto: "Es mañana\(lugar)."),
-            Aviso(id: id + "-dia", fecha: mismoDia, texto: texto),
-        ].filter { $0.fecha > ahora }
+        let antes = Aviso(id: id + "-antes", fecha: Dia.sumar(-1, a: alas(horaAntes)), texto: "Es mañana\(lugar).")
+        return ((diaAntes ? [antes] : []) + [Aviso(id: id + "-dia", fecha: mismoDia, texto: texto)]).filter { $0.fecha > ahora }
     }
 }
 
@@ -57,16 +55,32 @@ final class Agenda: ObservableObject {
         guard (try? await centro.requestAuthorization(options: [.alert, .sound])) == true else { return false }
         // Pudo quitarlo mientras respondía al permiso.
         guard guardados.contains(where: { $0.id == nuevo.id }) else { return true }
-        for aviso in nuevo.avisos(ahora: Date()) {
+        await programar(nuevo)
+        return true
+    }
+
+    /// Vuelve a programar todo cuando cambian los horarios en Ajustes.
+    func reprogramar() async {
+        for g in guardados {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [g.id + "-antes", g.id + "-dia"])
+            await programar(g)
+        }
+    }
+
+    private func programar(_ guardado: Guardado) async {
+        let ajustes = UserDefaults.standard
+        let avisos = guardado.avisos(ahora: Date(), diaAntes: ajustes.object(forKey: Ajuste.avisoAntes) as? Bool ?? true,
+                                     horaAntes: ajustes.object(forKey: Ajuste.horaAntes) as? Int ?? 19,
+                                     horasPrevias: ajustes.object(forKey: Ajuste.horasPrevias) as? Int ?? 2)
+        for aviso in avisos {
             let contenido = UNMutableNotificationContent()
-            contenido.title = panorama.titulo
+            contenido.title = guardado.panorama.titulo
             contenido.body = aviso.texto
             contenido.sound = .default
             let cuando = Dia.calendario.dateComponents([.timeZone, .year, .month, .day, .hour, .minute], from: aviso.fecha)
             let disparo = UNCalendarNotificationTrigger(dateMatching: cuando, repeats: false)
-            try? await centro.add(UNNotificationRequest(identifier: aviso.id, content: contenido, trigger: disparo))
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: aviso.id, content: contenido, trigger: disparo))
         }
-        return true
     }
 
     func quitar(_ id: String) {
@@ -89,7 +103,7 @@ struct AgendaView: View {
                 ForEach(agenda.guardados) { g in
                     NavigationLink { DetalleView(panorama: g.panorama) } label: {
                         HStack(spacing: 12) {
-                            PortadaView(panorama: g.panorama)
+                            PortadaView(panorama: g.panorama, icono: 28)
                                 .frame(width: 72, height: 72)
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
                             VStack(alignment: .leading, spacing: 3) {

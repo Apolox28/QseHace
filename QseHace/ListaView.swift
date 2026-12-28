@@ -5,13 +5,45 @@ struct ListaView: View {
     @State private var filtro = Filtro()
     @State private var eligiendoZona = false
     @State private var ahora = Date()
+    /// Se calculan aparte: filtrar miles de panoramas en cada dibujo trabaría la lista.
+    @State private var secciones: [Filtro.Seccion]?
+    @State private var categorias: [String] = []
+    @AppStorage(Ajuste.compacta) private var compacta = false
+    @AppStorage(Ajuste.ocultas) private var ocultas = ""
+    @AppStorage(Ajuste.alAbrir) private var alAbrir = AlAbrir.todos
+    @AppStorage(Ajuste.soloGratis) private var soloGratis = false
     @AppStorage("zona") private var zonaGuardada = Data()
     @Environment(\.scenePhase) private var fase
 
     private var eventos: [Panorama] { almacen.publicacion?.eventos ?? [] }
 
+    private struct Pedido: Hashable {
+        let filtro: Filtro
+        let ahora: Date
+        let generado: Date?
+    }
+
+    private var pedido: Pedido {
+        var f = filtro
+        f.ocultas = Ajuste.lista(ocultas)
+        return Pedido(filtro: f, ahora: ahora, generado: almacen.publicacion?.generado)
+    }
+
+    private func calcular(_ pedido: Pedido) async {
+        guard pedido.generado != nil else { return }
+        // Mientras escribe se espera una pausa; cada letra cancela el cálculo anterior.
+        if !pedido.filtro.busqueda.isEmpty { try? await Task.sleep(nanoseconds: 200_000_000) }
+        guard !Task.isCancelled else { return }
+        let todos = eventos
+        let nuevas = await Task.detached(priority: .userInitiated) {
+            (pedido.filtro.secciones(todos, ciudades: Territorio.chile.ciudades, ahora: pedido.ahora),
+             Set(todos.map(\.categoria)).sorted())
+        }.value
+        guard !Task.isCancelled else { return }
+        (secciones, categorias) = nuevas
+    }
+
     var body: some View {
-        let secciones = filtro.secciones(eventos, ciudades: Territorio.chile.ciudades, ahora: ahora)
         NavigationView {
             List {
                 filtros.filaLimpia()
@@ -19,10 +51,10 @@ struct ListaView: View {
                     Label(aviso, systemImage: "wifi.slash")
                         .font(.footnote).foregroundColor(.secondary).filaLimpia()
                 }
-                ForEach(secciones) { seccion in
+                ForEach(secciones ?? []) { seccion in
                     Section {
                         ForEach(seccion.panoramas) { p in
-                            TarjetaView(panorama: p)
+                            TarjetaView(panorama: p, compacta: compacta)
                                 .background(NavigationLink("") { DetalleView(panorama: p) }.opacity(0))
                                 .filaLimpia()
                         }
@@ -31,7 +63,9 @@ struct ListaView: View {
                             .font(.title3.bold()).foregroundColor(.primary).textCase(nil)
                     }
                 }
-                if secciones.isEmpty {
+                if secciones == nil {
+                    ProgressView("Cargando panoramas").frame(maxWidth: .infinity, minHeight: 240).filaLimpia()
+                } else if secciones?.isEmpty == true {
                     Text("No hay panoramas con estos filtros. Prueba otra fecha o una zona más amplia.")
                         .foregroundColor(.secondary).filaLimpia()
                 } else if let generado = almacen.publicacion?.generado {
@@ -50,7 +84,11 @@ struct ListaView: View {
         .navigationViewStyle(.stack)
         .onAppear {
             filtro.zona = (try? JSONDecoder().decode(Zona.self, from: zonaGuardada)) ?? .todoChile
+            guard secciones == nil else { return } // Solo al abrir la app, no al volver a esta pestaña.
+            filtro.cuando = alAbrir.cuando
+            if soloGratis { filtro.precio = .gratis }
         }
+        .task(id: pedido) { await calcular(pedido) }
         .onChange(of: filtro.zona) { zonaGuardada = (try? JSONEncoder().encode($0)) ?? Data() }
         // Al abrir la app o volver a ella: "hoy" puede haber cambiado y haber datos nuevos.
         .task(id: fase) {
@@ -93,7 +131,7 @@ struct ListaView: View {
                     Menu {
                         Picker("Tipo", selection: $filtro.categoria) {
                             Text("Todos los tipos").tag(String?.none)
-                            ForEach(Set(eventos.map(\.categoria)).sorted(), id: \.self) { Text($0).tag(String?.some($0)) }
+                            ForEach(categorias, id: \.self) { Text($0).tag(String?.some($0)) }
                         }
                     } label: {
                         Pastilla(texto: filtro.categoria ?? "Todos los tipos", icono: "square.grid.2x2",
@@ -141,52 +179,41 @@ private struct Pastilla: View {
 /// Portada grande, título y lo justo para decidir.
 struct TarjetaView: View {
     let panorama: Panorama
+    var compacta = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PortadaView(panorama: panorama)
-                .frame(height: 190)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-            Text(panorama.titulo).font(.headline).lineLimit(2)
-            Text([panorama.lugar, panorama.comuna].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
-                .font(.subheadline).foregroundColor(.secondary).lineLimit(1)
-            Text([panorama.textoPrecio, panorama.textoHorario].compactMap { $0 }.joined(separator: " · "))
-                .font(.subheadline.weight(.medium))
-                .foregroundColor(panorama.gratis == true ? .gratis : .primary)
-                .lineLimit(1)
+        Group {
+            if compacta {
+                HStack(spacing: 12) {
+                    PortadaView(panorama: panorama, icono: 30)
+                        .frame(width: 84, height: 84)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 3) { textos }
+                    Spacer(minLength: 0)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    PortadaView(panorama: panorama)
+                        .frame(height: 190)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                    textos
+                }
+                .padding(.bottom, 10)
+            }
         }
-        .padding(.bottom, 10)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
-}
 
-/// Imagen de la actividad; si no hay o no carga, una portada según su tipo.
-struct PortadaView: View {
-    let panorama: Panorama
-
-    var body: some View {
-        // El color fija el tamaño y la imagen lo llena, sea afiche vertical o foto apaisada.
-        Color(.secondarySystemFill)
-            .overlay(
-                AsyncImage(url: panorama.imagen) { fase in
-                    if let imagen = fase.image {
-                        imagen.resizable().scaledToFill()
-                    } else if panorama.imagen == nil || fase.error != nil {
-                        ZStack {
-                            Color.accentColor
-                            Image(systemName: panorama.icono).font(.system(size: 56)).foregroundColor(.white)
-                        }
-                    } else {
-                        ProgressView()
-                    }
-                }
-            )
-            .clipped()
-            // clipped() no recorta los toques: una imagen alta taparía los botones de abajo.
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+    @ViewBuilder private var textos: some View {
+        Text(panorama.titulo).font(.headline).lineLimit(2)
+        Text([panorama.lugar, panorama.comuna].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
+            .font(.subheadline).foregroundColor(.secondary).lineLimit(1)
+        Text([panorama.textoPrecio, panorama.textoHorario].compactMap { $0 }.joined(separator: " · "))
+            .font(.subheadline.weight(.medium))
+            .foregroundColor(panorama.gratis == true ? .gratis : .primary)
+            .lineLimit(1)
     }
 }
 
