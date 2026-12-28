@@ -214,8 +214,8 @@ struct TarjetaView: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    PortadaView(panorama: panorama)
-                        .frame(height: 190)
+                    PortadaView(panorama: panorama, completa: panorama.afiche == true)
+                        .frame(height: panorama.afiche == true ? 360 : 190)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                     textos
                 }

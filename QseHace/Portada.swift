@@ -33,6 +33,8 @@ enum Imagenes {
 struct PortadaView: View {
     let panorama: Panorama
     var icono: CGFloat = 56
+    /// El afiche entero sobre su propia imagen difuminada, en vez de recortarlo.
+    var completa = false
     @State private var bajada: UIImage?
     @State private var fallo = false
 
@@ -42,7 +44,15 @@ struct PortadaView: View {
         Color(.secondarySystemFill)
             .overlay {
                 if let imagen = imagen {
-                    Image(uiImage: imagen).resizable().scaledToFill()
+                    if completa {
+                        ZStack {
+                            Image(uiImage: imagen).resizable().scaledToFill().blur(radius: 24, opaque: true)
+                                .overlay(Color.black.opacity(0.25))
+                            Image(uiImage: imagen).resizable().scaledToFit()
+                        }
+                    } else {
+                        Image(uiImage: imagen).resizable().scaledToFill()
+                    }
                 } else if panorama.imagen == nil || fallo {
                     ZStack {
                         Color.accentColor

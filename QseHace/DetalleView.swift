@@ -21,7 +21,8 @@ struct DetalleView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                PortadaView(panorama: panorama).frame(height: 260)
+                PortadaView(panorama: panorama, completa: panorama.afiche == true)
+                    .frame(height: panorama.afiche == true ? 480 : 260)
                 VStack(alignment: .leading, spacing: 20) {
                     datos
                     acciones

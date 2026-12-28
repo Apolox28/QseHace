@@ -35,6 +35,7 @@ final class CapturasTests: XCTestCase {
 
         let conMapa = eventos.first { $0.lat != nil && $0.imagen != nil && $0.descripcion.count > 200 } ?? eventos[0]
         let deInstagram = eventos.first { $0.url.host?.contains("instagram") == true && $0.inicio != $0.fin } ?? eventos[0]
+        let conAfiche = eventos.first { $0.afiche == true && $0.url.host?.contains("instagram") == true } ?? eventos[0]
         let sinImagen = eventos.first { $0.imagen == nil } ?? eventos[0]
         func detalle(_ p: Panorama) -> some View {
             NavigationView { DetalleView(panorama: p) }.navigationViewStyle(.stack).environmentObject(agenda)
@@ -47,6 +48,7 @@ final class CapturasTests: XCTestCase {
         try await capturar("1-lista", ListaView().environmentObject(agenda).environmentObject(almacen), alto: 1500, espera: 10)
         try await capturar("2-lista-oscura", ListaView().environmentObject(agenda).environmentObject(almacen), oscuro: true)
         try await capturar("3-detalle", detalle(conMapa), alto: 1500, espera: 10)
+        try await capturar("16-afiche", detalle(conAfiche), alto: 1300, espera: 10)
         try await capturar("4-detalle-instagram", detalle(deInstagram), alto: 1500, oscuro: true)
         try await capturar("5-detalle-pantalla-chica-letra-grande",
                            detalle(sinImagen).environment(\.sizeCategory, .accessibilityLarge), alto: 1600, ancho: 320)

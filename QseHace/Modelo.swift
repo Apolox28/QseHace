@@ -23,6 +23,8 @@ struct Panorama: Codable, Identifiable, Hashable {
     let fuente: String
     /// Cuándo apareció por primera vez; nil si ya estaba al empezar a anotarlo.
     var agregado: Date?
+    /// La imagen es un afiche que se lee bien: se muestra entero, sin recortar.
+    var afiche: Bool?
 }
 
 struct Publicacion: Codable {
