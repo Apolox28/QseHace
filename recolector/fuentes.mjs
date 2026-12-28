@@ -554,7 +554,7 @@ async function articulos() {
 }
 
 const DIA = "lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo";
-const NO_ES_PANORAMA = /sorte(?:o|amos|aremos)|concurso (?:abierto|en redes)|convocatoria|postula|ganador|se realiz[oó]|trabaja con nosotros|cancelad|suspendid|agradecemos|as[ií] (?:fue|se vivi|vivimos)|revive/i;
+const NO_ES_PANORAMA = /sorte(?:o|amos|aremos)|concurso (?:abierto|en redes)|convocatoria|postula|ganador|boleter[ií]a estar[aá] abierta|se realiz[oó]|trabaja con nosotros|cancelad|suspendid|agradecemos|as[ií] (?:fue|se vivi|vivimos)|revive/i;
 const INVITA = /entrada|ticket|gratis|gratuit|liberad|inscri|funci[oó]n|concierto|en vivo|taller|exposici[oó]n|estreno|obra|festival|te esperamos|ven a|cartelera|\bhrs?\b/i;
 
 /** "20 hrs", "8 PM" y "20:30" a HH:MM. */
