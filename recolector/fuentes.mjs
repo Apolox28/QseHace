@@ -260,10 +260,86 @@ export async function cinemark({ maxPaginas = 99 }) {
   return salida;
 }
 
+// ---------- PortalTickets: salas chicas, bares y casas culturales ----------
+
+export async function portalTickets({ previos, hoy, maxPaginas }) {
+  const base = "https://www.portaldisc.com";
+  const gratis = new Set([...(await bajar(`${base}/eventos/gratuitos`)).matchAll(/href="(\/evento\/[^"]+)"/g)].map((m) => m[1]));
+  const listado = await bajar(`${base}/lista_eventos`);
+  const tarjetas = listado.split('<div class="album"').slice(1, maxPaginas && maxPaginas + 1).flatMap((a) => {
+    const ruta = a.match(/href="(\/evento\/[^"]+)"/)?.[1];
+    const [titulo, fecha, donde] = [...a.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((m) => texto(m[1]));
+    return ruta && donde ? [{ url: base + ruta, resumen: [titulo, fecha, donde, gratis.has(ruta)].join("|"), titulo, fecha, donde, gratis: gratis.has(ruta), imagen: a.match(/<img[^>]*src="(https:[^"]+)"/)?.[1] ?? null }] : [];
+  });
+  return conFichas(tarjetas, previos, async (t) => {
+    const html = await bajar(t.url);
+    const campo = (n) => uno(html, new RegExp(`<h5>${n}:</h5>\\s*<p>([\\s\\S]*?)</p>`)).replace(/\s*\(\+\)$/, "");
+    const direccion = campo("Lugar") || t.donde;
+    const lugar = comunaDe(t.donde) ?? comunaDe(direccion);
+    const precios = [...texto(html.match(/id="tickets_compra"[\s\S]*?<\/table>/)?.[0]).matchAll(/\$\s?([\d.]+)/g)].map((m) => +m[1].replace(/\./g, "")).filter(Boolean);
+    const descripcion = uno(html, /<h4>Descripción<\/h4>([\s\S]*?)(?:<h4|<a [^>]*regala|Si quieres que te avisemos)/i);
+    // El aviso fijo "los niños deben tener ticket" no los vuelve panoramas familiares.
+    const categoria = categoriaDe(t.titulo, descripcion.replace(/niñ[oa]s?|famili\p{L}*/giu, ""));
+    return tramos(t.fecha, hoy).map((f) => ({
+      titulo: t.titulo,
+      descripcion,
+      ...f,
+      horas: horas(t.fecha).length ? horas(t.fecha) : horas(campo("Fecha")),
+      lugar: t.donde.replace(/,[^,]*$/, ""),
+      direccion,
+      comuna: lugar?.comuna ?? null,
+      region: lugar?.region ?? null,
+      gratis: t.gratis,
+      precio: !t.gratis && precios.length ? Math.min(...precios) : null,
+      categoria,
+      imagen: t.imagen,
+      ...punto(),
+    }));
+  });
+}
+
+// ---------- Cines independientes que venden con Vetra ----------
+
+const CINES_VETRA = [{ sitio: "https://cinearte.vetra.cl/", direccion: "Plaza Vergara 142, Viña del Mar" }];
+
+export async function cinesVetra() {
+  const salida = [];
+  for (const { sitio, direccion } of CINES_VETRA) {
+    const crudo = (await bajar(sitio)).match(/window\.CARTELERA = (\{[\s\S]*?\});?\s*<\/script>/)?.[1];
+    if (!crudo) throw new Error(`sin cartelera en ${sitio}`);
+    const { casa, peliculas, funciones } = JSON.parse(crudo);
+    const [lat, lon] = casa.mapas?.google?.match(/query=([-\d.]+),([-\d.]+)/)?.slice(1) ?? [];
+    for (const f of funciones) {
+      const p = peliculas[f.peli];
+      if (!p) continue;
+      const precios = f.entradas.map((e) => e.precio);
+      const precio = precios.length ? Math.min(...precios) : null;
+      // limpiar() junta en un solo panorama las funciones del mismo día.
+      salida.push({
+        titulo: p.titulo,
+        descripcion: texto(p.sinopsis ?? ""),
+        inicio: f.fecha,
+        fin: f.fecha,
+        horas: horas(f.hora),
+        lugar: casa.nombre,
+        direccion,
+        ...comunaDe(direccion),
+        gratis: precio === null ? null : precio === 0,
+        precio: precio || null,
+        categoria: "Cine",
+        imagen: p.foto ?? null,
+        ...punto(lat, lon),
+        url: sitio,
+      });
+    }
+  }
+  return salida;
+}
+
 // ---------- Instagram, prensa y webs sin datos estructurados: los lee Claude ----------
 
-const CUENTAS_INSTAGRAM = ["culturas_cl", "escuelasderock", "chileculturagob", "culturastgo", "centrogam", "CCPLM", "matucana100", "cinetecanacionalcl", "mnbachile", "parquemetminvu", "parqueculturaldevalparaiso", "fundacionteatroamil", "teatrobiobio", "teatrodellago", "teatro.munivina", "puntoticket"];
-const PRENSA = ["https://www.cultura.gob.cl/feed/", "https://www.santiagocultura.cl/feed/", "https://www.chileestuyo.cl/feed/", "https://www.cclm.cl/feed/", "https://www.latercera.com/arc/outboundfeeds/rss/category/finde/?outputType=xml"];
+const CUENTAS_INSTAGRAM = ["culturas_cl", "escuelasderock", "chileculturagob", "culturastgo", "centrogam", "CCPLM", "matucana100", "cinetecanacionalcl", "mnbachile", "parquemetminvu", "parqueculturaldevalparaiso", "fundacionteatroamil", "teatrobiobio", "teatrodellago", "teatro.munivina", "cinearte.vina", "casaprismavalpo", "insomnia_teatro_condell", "puntoticket"];
+const PRENSA = ["https://www.cultura.gob.cl/feed/", "https://www.santiagocultura.cl/feed/", "https://www.chileestuyo.cl/feed/", "https://g5noticias.cl/feed/", "https://www.cclm.cl/feed/", "https://www.latercera.com/arc/outboundfeeds/rss/category/finde/?outputType=xml"];
 // Rockódromo se lee en las webs del Ministerio: rockodromo.cl pasó a ser una web de casinos.
 const WEBS = ["https://www.cultura.gob.cl/agendacultural/", "https://escuelasderock.cultura.gob.cl/", "https://gam.cl/es/", "https://www.m100.cl/", "https://cinetecanacional.gob.cl/"];
 

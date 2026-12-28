@@ -9,7 +9,9 @@ const FUENTES = {
   "Chile Cultura": fuentes.chileCultura,
   PuntoTicket: fuentes.puntoTicket,
   Ticketplus: fuentes.ticketplus,
+  PortalTickets: fuentes.portalTickets,
   Cinemark: fuentes.cinemark,
+  "Cines independientes": fuentes.cinesVetra,
   Eventbrite: fuentes.eventbrite,
   "Redes y prensa": fuentes.redesYPrensa,
 };

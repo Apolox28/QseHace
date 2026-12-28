@@ -11,8 +11,8 @@ Panoramas gratis y pagados en todo Chile, renovados cada día. App para iOS 15 o
 
 | Fuente | Cómo se lee | Necesita clave |
 |---|---|---|
-| Chile Cultura, Ticketplus, PuntoTicket, Eventbrite, Cinemark | Páginas públicas permitidas por su `robots.txt` | No |
-| Instagram (16 cuentas culturales) | API oficial Business Discovery | `INSTAGRAM_TOKEN`, `INSTAGRAM_USER_ID`, `ANTHROPIC_API_KEY` |
+| Chile Cultura, Ticketplus, PuntoTicket, PortalTickets, Eventbrite, Cinemark, Cine Arte de Viña | Páginas públicas permitidas por su `robots.txt` | No |
+| Instagram (19 cuentas culturales) | API oficial Business Discovery | `INSTAGRAM_TOKEN`, `INSTAGRAM_USER_ID`, `ANTHROPIC_API_KEY` |
 | Prensa y webs (La Tercera Finde, Chile es Tuyo, Ministerio de las Culturas y su Rockódromo, GAM y otras) | RSS y páginas | `ANTHROPIC_API_KEY` |
 
 Instagram y la prensa son texto libre: Claude extrae de ahí fecha, lugar y precio. Las cuentas y sitios se editan al inicio de la última sección de `recolector/fuentes.mjs`.
@@ -20,7 +20,7 @@ Instagram y la prensa son texto libre: Claude extrae de ahí fecha, lugar y prec
 ## Puesta en marcha
 
 1. Sube el proyecto a un repositorio **público** `Apolox28/QseHace` (la app lee los datos desde ahí; si cambia el nombre, ajusta `Almacen.origen`).
-2. En *Settings > Secrets and variables > Actions* agrega las claves de la tabla. Sin ellas funcionan igual las cinco primeras fuentes.
+2. En *Settings > Secrets and variables > Actions* agrega las claves de la tabla. Sin ellas funcionan igual las fuentes de la primera fila.
 3. En *Actions*, ejecuta "Renovar panoramas". La primera vez tarda más de una hora, porque Chile Cultura pide 10 segundos entre páginas; después solo se leen las fichas nuevas.
 4. Abre `QseHace.xcodeproj` con Xcode 16 o superior, elige tu equipo de firma y ejecuta.
 
