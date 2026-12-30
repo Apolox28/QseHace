@@ -653,7 +653,7 @@ export function leerTexto(t, hoy) {
   if (eventos.length) return new Set(eventos.map((e) => e.inicio)).size === 1 && horas.length === 1 ? eventos.map((e) => (e.horas.length ? e : { ...e, horas })) : eventos;
   // Sin hora suele ser un saludo, un aviso de cierre o un resumen de la semana.
   if (!horas.length || /cerrad|horarios? de|bolete[rn][ií]as?|feliz/i.test(texto)) return [];
-  const [base] = leerCuerpo({ ...t, cuerpo: `${t.cuerpo}\nEntradas: ${texto}` }, hoy);
+  const [base] = leerCuerpo({ ...t, nombre: tituloDelAfiche(t.lectura, t.sede ?? ""), cuerpo: `${t.cuerpo}\nEntradas: ${texto}` }, hoy);
   if (!base) return [];
   const citado = t.cuerpo.slice(0, 250).match(/[“"«]([^”"»\n]{5,70})[”"»]/)?.[1];
   const titulo = citado ?? tituloDelAfiche(t.lectura, base.lugar) ?? base.titulo;
@@ -712,7 +712,7 @@ function leerCuerpo(t, hoy) {
     if (new Set(items.map((e) => e.titulo)).size >= 3) return items;
   }
   // El nombre del lugar solo no dice qué hay ahí.
-  const titulo = tituloDe(lineas.filter((l) => !normal(base.lugar + " " + lugar.comuna).includes(normal(sinAdornos(l)) || "-")), conFecha);
+  const titulo = tituloDe(lineas.filter((l) => !normal(base.lugar + " " + lugar.comuna).includes(normal(sinAdornos(l)) || "-")), conFecha) ?? t.nombre;
   return titulo && !normal(base.lugar).includes(normal(titulo)) ? fechas.slice(0, 12).map((f) => armar(titulo, f, horasDe(conFechas(cuerpo, t.publicado)).slice(0, 4))) : [];
 }
 
