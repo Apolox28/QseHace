@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/pantallas.png" alt="Pantallas de QseHace: lista de panoramas, lugares para seguir, calendario y agenda">
+  <img src="docs/pantallas.png" alt="Pantallas de QseHace: lista de panoramas, funciones de un festival, un lugar y calendario">
 </p>
 
 ---
@@ -32,7 +32,8 @@
 
 **🎭 Encontrar panoramas**
 - Cine, música, teatro, festivales, arte y más
-- Primero lo de hoy, después lo de los próximos días
+- Primero lo de hoy; lo que ya terminó se ve atenuado
+- Las funciones de una obra, película o festival, juntas en una sola tarjeta
 - Con descripción, precio y afiche o foto de portada
 
 **📍 Elegir dónde**
@@ -44,7 +45,7 @@
 - Hoy, mañana o cualquier día del calendario
 
 **🔔 No perderte nada**
-- Sigue tus lugares favoritos: lo nuevo aparece primero y con aviso
+- Sigue tus lugares favoritos: aparecen arriba de todo y te avisa lo nuevo
 - Agrega panoramas a tu agenda y recibe recordatorios
 - Enlace directo a las entradas o a más información
 - Historial de los panoramas que ya pasaron
