@@ -612,13 +612,14 @@ const precioDe = (s) => {
 
 const sinAdornos = (s) => s.replace(/#[\p{L}\d_]+/gu, "").replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{20E3}\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}]/gu, " ").replace(/[ \t]+/g, " ").trim();
 
-const ETIQUETA = /^[^\p{L}\d]*(?:cu[aá]ndo|d[oó]nde|lugar|direcci[oó]n|fechas?|horas?|horarios?|entradas?|valor(?:es)?|precios?|tickets?|preventa|general|m[aá]s info|informaci[oó]n|link|reserva|duraci[oó]n|funciones|idioma|edad|elenco|compa[nñ][ií]a)(?!\p{L})|^\s*(?:📍|🎟|🎫|💸|💰|🔗|👉)|https?:|www\./iu;
+const ETIQUETA = /^[^\p{L}\d]*(?:cu[aá]ndo|d[oó]nde|lugar|direcci[oó]n|fechas?|horas?|horarios?|entradas?|valor(?:es)?|precios?|tickets?|preventa|general|m[aá]s info|informaci[oó]n|link|reserva|duraci[oó]n|funciones|idioma|edad|elenco|compa[nñ][ií]a|coordenadas|las clases|una colaboraci[oó]n|(?:primer|segundo|tercer) (?:lugar|premio)|[¿¡]?de qu[eé] trata)(?!\p{L})|^\s*(?:📍|🎟|🎫|💸|💰|🔗|👉)|https?:|www\./iu;
 const RELLENO = new RegExp(`${DIA}|\\b(?:hoy|mañana|este|esta|estos|atenci[oó]n|nuevo|[uú]ltim[oa]s?|cupos|entradas?|hrs?|horas?|d[ií]as|cartelera|programaci[oó]n|funciones|de|del|al|el|la|los|las|a las|desde|${MESES.join("|")})\\p{L}*`, "giu");
 
 /** El nombre dentro de una línea, o nada si solo trae fecha, hora o un saludo. */
 function nombreEn(linea) {
   if (ETIQUETA.test(linea)) return null;
   const t = sinAdornos(linea).replace(/^[^\p{L}\d¡¿“"«(]+|[\s|•·:*_\-–—,(]+$/gu, "").replace(/^[\d\s.)-]+(?=[\p{L}¡¿“"«])/u, (n) => (/\d/.test(n) && n.length > 4 ? n : n.replace(/^\d{1,2}[.)-]\s*/, "")));
+  if (/^[¡¿]?(?:gran )?(?:estreno|cine|teatro|concierto|taller|m[uú]sica|danza)s?[!.]?$/i.test(t)) return null;
   if (t.replace(RELLENO, "").replace(/[^\p{L}]/gu, "").length < 5) return null;
   if (t.length <= 90) return t;
   return (t.match(/^.{12,90}?[.!?:](?=\s)/)?.[0] ?? t.slice(0, 88).replace(/\s+\S*$/, "") + "…").replace(/:$/, "").trim();

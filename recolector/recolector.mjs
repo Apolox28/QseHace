@@ -63,7 +63,7 @@ export function esElMismo(a, b) {
   const menor = Math.min(x.size, y.size);
   if (comunes >= 2 && comunes === menor) return true;
   // El afiche de la sala y su cartelera: "Replay" a las 19:45 es la película que se da ahí a esa hora.
-  const deCine = (e) => e.categoria === "Cine" && !/cinemark|cin[eé]polis|cineplanet|hoyts/i.test(e.lugar);
+  const deCine = (e) => (e.categoria === "Cine" || (/^cine\b/i.test(e.lugar) && e.horas.length === 1)) && !/cinemark|cin[eé]polis|cineplanet|hoyts/i.test(e.lugar);
   const comparten = a.horas.some((h) => b.horas.includes(h));
   const enSala = normal(a.lugar) === normal(b.lugar) && comparten;
   if (enSala && deCine(a) && deCine(b)) return true;
