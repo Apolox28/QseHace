@@ -500,6 +500,8 @@ export const SEDES = [...Object.values(CUENTAS), ...Object.values(SITIOS)].filte
 const PRENSA = ["https://www.cultura.gob.cl/feed/", "https://www.santiagocultura.cl/feed/", "https://www.chileestuyo.cl/feed/", "https://g5noticias.cl/feed/", "https://www.cclm.cl/feed/", "https://www.latercera.com/arc/outboundfeeds/rss/category/finde/?outputType=xml"];
 
 /** API oficial (Business Discovery): lee publicaciones de cuentas profesionales públicas. */
+const CUENTAS_POR_CORRIDA = 185;
+
 async function publicacionesInstagram() {
   const { INSTAGRAM_TOKEN: token, INSTAGRAM_USER_ID: id } = process.env;
   if (!token || !id) {
@@ -507,23 +509,32 @@ async function publicacionesInstagram() {
     return [];
   }
   const salida = [];
-  // Cada día parte por otra cuenta: si Meta corta por límite de consultas, no quedan fuera siempre las mismas.
+  // Meta permite unas 200 consultas por hora. Cada corrida (dos al día) sigue donde quedó la anterior, y así se leen todas las cuentas.
   const cuentas = Object.entries(CUENTAS);
-  const desde = (Math.floor(Date.now() / 864e5) * 60) % cuentas.length;
-  for (const [cuenta, sede] of [...cuentas.slice(desde), ...cuentas.slice(0, desde)]) {
-    const campos = `business_discovery.username(${cuenta}){media.limit(30){caption,permalink,timestamp,media_type,media_url}}`;
+  const desde = (Math.floor(Date.now() / 432e5) * CUENTAS_POR_CORRIDA) % cuentas.length;
+  // La miniatura de los videos: si Meta deja de entregarla, se sigue sin ella.
+  let miniatura = ",thumbnail_url";
+  const turno = [...cuentas.slice(desde), ...cuentas.slice(0, desde)].slice(0, CUENTAS_POR_CORRIDA);
+  for (let i = 0; i < turno.length; i++) {
+    const [cuenta, sede] = turno[i];
+    const campos = `business_discovery.username(${cuenta}){profile_picture_url,media.limit(30){caption,permalink,timestamp,media_type,media_url${miniatura}}}`;
     try {
       await dormir(500);
       // Sin el token en los mensajes de error: los registros de Actions son públicos.
       const r = await fetch(`https://graph.facebook.com/${id}?fields=${encodeURIComponent(campos)}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30000) });
       const j = await r.json();
+      if (!r.ok && miniatura && j.error?.code === 100 && /thumbnail_url/.test(j.error.message)) {
+        miniatura = "";
+        i--;
+        continue;
+      }
       if (!r.ok) {
         console.warn(`  @${cuenta}: ${j.error?.error_user_title ?? ""} (código ${j.error?.code})`);
         if ([4, 190].includes(j.error?.code)) break; // Límite de consultas o clave vencida: las demás fallarían igual.
         continue;
       }
       for (const m of j.business_discovery?.media?.data ?? []) {
-        if (m.caption) salida.push({ cuenta, url: m.permalink, publicado: m.timestamp.slice(0, 10), cuerpo: m.caption, sede, imagen: m.media_type === "VIDEO" ? null : m.media_url });
+        if (m.caption) salida.push({ cuenta, url: m.permalink, publicado: m.timestamp.slice(0, 10), cuerpo: m.caption, sede, imagen: (m.media_type === "VIDEO" ? m.thumbnail_url : m.media_url) ?? null, perfil: j.business_discovery.profile_picture_url });
       }
     } catch (e) {
       console.warn(`  @${cuenta}: ${e.name}`);
@@ -562,10 +573,13 @@ const INVITA = /entrada|ticket|gratis|gratuit|liberad|inscri|funci[oó]n|concier
 
 /** "20 hrs", "8 PM" y "20:30" a HH:MM. */
 const horasDe = (s) => {
+  s = s.replace(/(?:horario de )?(?:atenci[oó]n|boleter[ií]a)[^\n.]{0,40}\d{1,2}[:.]\d\d\s*(?:hrs?|horas|h)?\s*(?:a|-|–)\s*(?:las\s*)?\d{1,2}[:.]\d\d/gi, "");
   const h = (n, pm) => String(+n + (pm && +n < 12 ? 12 : 0)).padStart(2, "0");
   return [...new Set(horas(s
     .replace(/(?<![\d:.$])(\d{1,2})(?:[:.](\d\d))?\s*([ap])\.?\s?m\b\.?/gi, (_, n, m, x) => `${h(n, /p/i.test(x))}:${m ?? "00"}`)
-    .replace(/(?<![\d:.$])(\d{1,2})\s*(?:hrs?|horas|h)\b/gi, (_, n) => `${h(n)}:00`)))].sort();
+    .replace(/(?<![\d:.$])(\d{1,2})\s*(?:hrs?|horas|h)\b/gi, (_, n) => `${h(n)}:00`)))]
+    // "$3.0" mal leído o un cierre de madrugada: a esa hora no empieza nada.
+    .filter((x) => x < "01:00" || x >= "07:00").sort();
 };
 
 /** 28/12, "hoy", "mañana", "este sábado" y "21 de este mes" a una fecha que tramos() entienda, contando desde la publicación. */
@@ -676,7 +690,7 @@ function leerCuerpo(t, hoy) {
     direccion: aqui ? direccion : t.sede,
     ...lugar,
     ...precioDe(cuerpo),
-    imagen: t.imagen ?? null,
+    imagen: t.imagen ?? t.perfil ?? null,
     ...punto(),
     url: t.url,
   };
@@ -702,6 +716,8 @@ function leerCuerpo(t, hoy) {
 }
 
 /** Se relee todo cada día (así las fotos de Instagram, que caducan, se renuevan); lo que ya no sale se conserva hasta vencer. */
+export const IMAGENES_AL_DIA = new Map();
+
 export async function redesYPrensa({ previos, hoy }) {
   const textos = [...(await publicacionesInstagram()), ...(await articulos())].filter((t) => t.publicado >= sumarDias(hoy, -60));
   const conImagen = textos.filter((t) => t.cuenta && t.imagen && t.publicado >= sumarDias(hoy, -35)).sort((a, b) => b.publicado.localeCompare(a.publicado));
@@ -721,5 +737,7 @@ export async function redesYPrensa({ previos, hoy }) {
   const porCuenta = Object.entries(Object.groupBy(textos.filter((t) => t.cuenta), (t) => t.cuenta));
   console.log(`  Instagram, ${porCuenta.length} cuentas: ${porCuenta.map(([c, suyos]) => `@${c} ${suyos.length}>${salida.filter((e) => suyos.some((t) => t.url === e.url)).length}`).join(", ")}`);
   const releidos = new Set(textos.map((t) => t.url));
+  // Las direcciones de imagen de Instagram vencen a los pocos días: se renuevan aunque el panorama ya esté archivado.
+  for (const t of textos) if (t.cuenta) IMAGENES_AL_DIA.set(t.url, t.imagen ?? t.perfil ?? null);
   return [...previos.filter((e) => !releidos.has(e.url)), ...salida];
 }

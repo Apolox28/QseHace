@@ -174,3 +174,17 @@ test("lo que solo está escrito en el afiche", () => {
   assert.deepEqual(leer("Rock en vivo el 30 de diciembre", { ...lectura, lineas: [...lectura.lineas, ["¡SUSPENDIDO!", 0.99, 0, 0, 500, 90]] }), []);
   assert.equal(esAfiche({ ...lectura, lineas: [["museo artequin", 0.99, 0, 0, 100, 20]] }), false);
 });
+
+test("la cartelera y el afiche de la misma función quedan en una sola ficha", () => {
+  const e = (x) => ({ descripcion: "", inicio: "2026-12-30", fin: "2026-12-30", horas: ["19:45"], lugar: "Cine Arte Viña del Mar", direccion: "", comuna: "Viña del Mar", region: "Valparaíso", gratis: null, precio: null, categoria: "Cine", imagen: "https://a.cl/x.jpg", lat: null, lon: null, ...x });
+  const ficha = (l) => limpiar(l, "2026-12-29").map((x) => [x.titulo, x.imagen, x.afiche]);
+  const afiche = e({ titulo: "Replay", url: "https://www.instagram.com/p/1/", fuente: "Redes y prensa", imagen: "https://a.cl/afiche.jpg", afiche: true });
+  const cartelera = e({ titulo: "Eternal Sunshine of the Spotless Mind", url: "https://cinearte.cl/", fuente: "Cines independientes" });
+  assert.deepEqual(ficha([cartelera, afiche]), [["Eternal Sunshine of the Spotless Mind", "https://a.cl/afiche.jpg", true]]);
+  assert.deepEqual(ficha([afiche, cartelera]), [["Eternal Sunshine of the Spotless Mind", "https://a.cl/afiche.jpg", true]]);
+  assert.equal(ficha([cartelera, { ...afiche, horas: ["17:00"] }]).length, 2);
+  // En un multicine, a la misma hora se dan películas distintas.
+  assert.equal(ficha([{ ...cartelera, lugar: "Cinemark Marina" }, { ...afiche, lugar: "Cinemark Marina" }]).length, 2);
+  const expo = (titulo) => e({ titulo, url: "https://www.instagram.com/p/" + titulo.length + "/", fuente: "Redes y prensa", categoria: "Arte y museos", horas: [] });
+  assert.equal(ficha([expo("Oda al bolero"), expo("Oda al bolero: memoria, amor y nostalgia"), expo("Otra muestra distinta")]).length, 2);
+});

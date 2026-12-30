@@ -34,6 +34,13 @@ export function tituloDelAfiche({ lineas }, lugar) {
   return titulo.length >= 4 && titulo.length <= 80 ? titulo : null;
 }
 
+let guardado;
+/** Lo escrito en la imagen de un panorama, si ya se leyó. */
+export function textoDelAfiche(e) {
+  guardado ??= existsSync(ARCHIVO) ? JSON.parse(readFileSync(ARCHIVO, "utf8")) : {};
+  return (guardado[e.url] ?? guardado[e.imagen])?.lineas.map(([t]) => t).join(" ") ?? "";
+}
+
 /** Lo leído de cada imagen, por clave. Si falta el lector o una imagen falla, sigue con lo que ya se sabía. */
 export async function leerAfiches(imagenes) {
   const hoy = hoyEnChile();
@@ -58,6 +65,7 @@ export async function leerAfiches(imagenes) {
     writeFileSync(temporal, JSON.stringify(Object.fromEntries(Object.entries(memoria).filter(([, v]) => v.visto >= limite))));
     renameSync(temporal, ARCHIVO);
   }
+  guardado = memoria;
   console.log(`  Afiches: ${faltan.filter((x) => memoria[x.clave]).length} leídos ahora, ${imagenes.filter((x) => memoria[x.clave]).length} de ${imagenes.length} conocidos`);
   return new Map(imagenes.filter((x) => memoria[x.clave]).map((x) => [x.clave, memoria[x.clave]]));
 }

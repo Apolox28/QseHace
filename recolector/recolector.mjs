@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { hash, normal, describir, hoyEnChile } from "./util.mjs";
 import * as fuentes from "./fuentes.mjs";
-import { esAfiche, leerAfiches } from "./afiches.mjs";
+import { esAfiche, leerAfiches, textoDelAfiche } from "./afiches.mjs";
 
 const FUENTES = {
   "Chile Cultura": fuentes.chileCultura,
@@ -30,7 +30,7 @@ export function urlSegura(s) {
 }
 
 // Abonos y listas de espera se venden, pero no son un panorama.
-const NO_ES = /^(?:abonad[oa]s?|abono|membres[ií]a)(?!\p{L})|\babonos \d|campaña de abona|lista de espera/iu;
+const NO_ES = /^(?:\d+\s?% (?:de )?(?:dcto|descuento)|gift ?cards?|horarios? de|abonad[oa]s?|abono|membres[ií]a)(?!\p{L})|\babonos \d|campaña de abona|lista de espera/iu;
 
 const MENORES = new Set("a al con de del e el en la las lo los o para por que se sin su un una y".split(" "));
 const SIGLAS = new Set("UC UV UCV UDEC USACH VIP EP ABBA GAM CEINA LGBT IA AI UK USA".split(" "));
@@ -52,6 +52,8 @@ export function tituloLimpio(s) {
 const COMUNES = new Set("teatro centro cultural sala municipal santiago chile show vivo tour festival concierto presenta enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre lunes martes miercoles jueves viernes sabado domingo entradas gira obra".split(" "));
 const palabras = (s) => new Set(normal(s ?? "").split(" ").filter((p) => p.length > 3 && !COMUNES.has(p) && !/^20\d\d$/.test(p)));
 
+const deRedes = (e) => e.fuente === "Redes y prensa";
+
 /** Lo mismo anunciado en dos sitios: igual día y comuna, horario compatible y casi el mismo nombre. */
 export function esElMismo(a, b) {
   if (a.fuente === b.fuente || a.inicio !== b.inicio || a.comuna !== b.comuna) return false;
@@ -60,6 +62,17 @@ export function esElMismo(a, b) {
   const comunes = [...x].filter((p) => y.has(p)).length;
   const menor = Math.min(x.size, y.size);
   if (comunes >= 2 && comunes === menor) return true;
+  // El afiche de la sala y su cartelera: "Replay" a las 19:45 es la película que se da ahí a esa hora.
+  const deCine = (e) => e.categoria === "Cine" && !/cinemark|cin[eé]polis|cineplanet|hoyts/i.test(e.lugar);
+  const comparten = a.horas.some((h) => b.horas.includes(h));
+  const enSala = normal(a.lugar) === normal(b.lugar) && comparten;
+  if (enSala && deCine(a) && deCine(b)) return true;
+  const [red, web] = deRedes(a) ? [a, b] : [b, a];
+  if (enSala && deRedes(red) && !deRedes(web)) {
+    const nombre = palabras(web.titulo);
+    const escrito = palabras(red.titulo + " " + red.descripcion + " " + textoDelAfiche(red));
+    if (nombre.size && [...nombre].filter((p) => escrito.has(p)).length / nombre.size >= 0.6) return true;
+  }
   const sala = palabras(b.lugar);
   const mismoLugar = normal(a.lugar) === normal(b.lugar) || [...palabras(a.lugar)].some((p) => sala.has(p));
   return mismoLugar && menor > 0 && comunes / menor >= 0.6;
@@ -73,6 +86,8 @@ function sinRepetidos(eventos) {
     const grupo = grupos.get(clave) ?? grupos.set(clave, []).get(clave);
     const otro = grupo.find((g) => esElMismo(g, e));
     if (!otro) return grupo.push(e);
+    // El nombre de la boletería dice qué es; el de una red social puede ser solo un saludo.
+    if (deRedes(otro) && !deRedes(e)) Object.assign(otro, { id: e.id, titulo: e.titulo, url: e.url, fuente: e.fuente, gratis: e.gratis ?? otro.gratis, precio: e.precio ?? otro.precio });
     if (!otro.horas.length) otro.horas = e.horas;
     if (e.afiche && !otro.afiche) Object.assign(otro, { imagen: e.imagen, afiche: true });
     otro.imagen ??= e.imagen;
@@ -93,19 +108,31 @@ const lugarUnico = (lugar, comuna) =>
   ALIAS.find(([re, , solo]) => re.test(normal(lugar)) && (!solo || solo === comuna))?.[1] ?? lugar.replaceAll("|", "·");
 const minusculas = (s) => s.match(/\p{Ll}/gu)?.length ?? 0;
 
+/** "Oda al bolero" y "Oda al bolero: memoria, amor y nostalgia"; los nombres parecidos solo se unen si uno viene de una red social. */
+function mismoNombre(a, b) {
+  const [x, y] = [normal(a.titulo), normal(b.titulo)];
+  if (x === y) return true;
+  if (!deRedes(a) && !deRedes(b)) return false;
+  if (a.horas.length && b.horas.length && !a.horas.some((h) => b.horas.includes(h))) return false;
+  const [corto, largo] = x.length < y.length ? [x, y] : [y, x];
+  if (corto.length >= 8 && largo.startsWith(corto + " ")) return true;
+  const [p, q] = [palabras(a.titulo), palabras(b.titulo)];
+  return Math.min(p.size, q.size) >= 2 && ([...p].every((w) => q.has(w)) || [...q].every((w) => p.has(w)));
+}
+
 /** La misma exposición anunciada tres veces: queda la que abarca a las otras, salvo que la boletería diga fechas más precisas que una red social. */
 function sinContenidos(eventos) {
-  const grupos = Map.groupBy(eventos, (e) => [normal(e.titulo), normal(e.lugar)].join("|"));
+  const grupos = Map.groupBy(eventos, (e) => normal(e.lugar) + e.comuna);
   const sobra = new Set();
-  const deRedes = (e) => e.fuente === "Redes y prensa";
   for (const grupo of grupos.values())
     for (const a of grupo)
       for (const b of grupo) {
-        if (a === b || sobra.has(a) || sobra.has(b) || a.inicio > b.inicio || a.fin < b.fin) continue;
+        if (a === b || sobra.has(a) || sobra.has(b) || a.inicio > b.inicio || a.fin < b.fin || !mismoNombre(a, b)) continue;
         const [queda, sale] = deRedes(a) && !deRedes(b) ? [b, a] : [a, b];
         if (!queda.horas.length) queda.horas = sale.horas;
         if (sale.afiche && !queda.afiche) Object.assign(queda, { imagen: sale.imagen, afiche: true });
         queda.imagen ??= sale.imagen;
+        if (/^[¡¿]/.test(queda.titulo) && !/^[¡¿]/.test(sale.titulo)) queda.titulo = sale.titulo;
         sobra.add(sale);
       }
   return eventos.filter((e) => !sobra.has(e));
@@ -159,6 +186,23 @@ export function limpiar(eventos, hoy) {
   return sinContenidos(sinRepetidos([...unicos.values()])).sort((a, b) => a.inicio.localeCompare(b.inicio) || a.titulo.localeCompare(b.titulo));
 }
 
+/** Una imagen que ya no se puede ver se cambia por otra del mismo panorama o del mismo lugar; nadie queda con un hueco. */
+async function completarImagenes(eventos) {
+  const sirve = new Map();
+  const urls = [...new Set(eventos.map((e) => e.imagen).filter(Boolean))];
+  await Promise.all(Array.from({ length: 12 }, async () => {
+    for (let url; (url = urls.pop()); )
+      sirve.set(url, await fetch(url, { signal: AbortSignal.timeout(20000) }).then(async (r) => (await r.body?.cancel(), ![403, 404, 410].includes(r.status)), () => true));
+  }));
+  for (const e of eventos) if (e.imagen && !sirve.get(e.imagen)) Object.assign(e, { imagen: null, afiche: false });
+  const porNombre = new Map(eventos.filter((e) => e.imagen).map((e) => [normal(e.titulo) + e.comuna, e]));
+  for (const e of eventos) {
+    const otro = e.imagen ? null : porNombre.get(normal(e.titulo) + e.comuna);
+    if (otro) Object.assign(e, { imagen: otro.imagen, afiche: otro.afiche });
+  }
+  console.log(`  Imágenes: ${[...sirve.values()].filter((x) => !x).length} no se podían ver, ${eventos.filter((e) => !e.imagen).length} panoramas sin imagen`);
+}
+
 async function principal() {
   const archivo = new URL("../datos/eventos.json", import.meta.url);
   const hoy = hoyEnChile();
@@ -196,6 +240,8 @@ async function principal() {
   const generado = new Date().toISOString().slice(0, 19) + "Z";
   const eventos = sumar(previos, leidos, hoy, generado);
   const historial = archivar(leerEventos(pasados), previos, hoy);
+  for (const e of [...eventos, ...historial]) e.imagen = fuentes.IMAGENES_AL_DIA.get(e.url) ?? e.imagen;
+  await completarImagenes(eventos);
   // Para poder seguir también los lugares que hoy no tienen nada anunciado.
   const lugares = [...new Set([...eventos.map((e) => e.lugar), ...fuentes.SEDES.map((s) => lugarUnico(s.split(",")[0], s.split(", ").pop()))])].filter(Boolean).sort((a, b) => a.localeCompare(b));
   // Primero el historial: si algo falla entremedio, lo pasado no se pierde.
