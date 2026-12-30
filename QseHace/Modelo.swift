@@ -140,7 +140,13 @@ enum Dia {
         let nombre = largo.string(from: fecha)
         if clave == Dia.clave(ahora) { return "Hoy, \(nombre)" }
         if clave == Dia.clave(sumar(1, a: ahora)) { return "Mañana, \(nombre)" }
+        if clave == Dia.clave(sumar(-1, a: ahora)) { return "Ayer, \(nombre)" }
         return nombre.prefix(1).uppercased() + nombre.dropFirst()
+    }
+
+    static func hora(_ fecha: Date) -> String {
+        let c = calendario.dateComponents([.hour, .minute], from: fecha)
+        return String(format: "%02d:%02d", c.hour!, c.minute!)
     }
 
     static func breve(_ clave: String) -> String {
@@ -160,13 +166,14 @@ struct Filtro: Hashable {
     var seguidos: Set<String> = []
 
     struct Seccion: Identifiable {
-        /// El día, o vacío para lo nuevo de los lugares seguidos.
+        /// El día, o vacío para los lugares seguidos.
         let id: String
-        let panoramas: [Panorama]
+        let grupos: [Grupo]
+        var panoramas: [Panorama] { grupos.flatMap(\.funciones) }
     }
 
-    /// Una sección por día, partiendo por hoy. Lo que ya empezó y sigue vigente aparece hoy.
-    /// Antes de todo va lo que los lugares seguidos publicaron esta semana, sean o no de la zona elegida.
+    /// Una sección por día, partiendo por hoy. Lo que ya empezó y sigue vigente aparece hoy, y lo que hoy ya terminó va al final.
+    /// Antes de todo van los lugares seguidos, sean o no de la zona elegida.
     func secciones(_ todos: [Panorama], ciudades: [Territorio.Grupo], ahora: Date) -> [Seccion] {
         let hoy = Dia.clave(ahora)
         let rango: ClosedRange<String>
@@ -181,19 +188,9 @@ struct Filtro: Hashable {
         }
         let texto = busqueda.trimmingCharacters(in: .whitespaces)
 
-        // Lo de hoy desaparece tres horas después de su último horario.
-        let limite = Dia.calendario.dateComponents([.hour, .minute], from: ahora)
-        let terminado = String(format: "%02d:%02d", limite.hour! - 3, limite.minute!)
-
-        let semana = Dia.sumar(-7, a: ahora)
-        func esNovedad(_ p: Panorama) -> Bool {
-            cuando == .todos && seguidos.contains(p.lugar) && (p.agregado ?? .distantPast) > semana
-        }
-
         let visibles = todos.filter { p in
-            if p.fin == hoy, limite.hour! >= 3, let ultima = p.horas.max(), ultima < terminado { return false }
             guard p.fin >= rango.lowerBound, p.inicio <= rango.upperBound,
-                  zona.incluye(p, ciudades: ciudades) || esNovedad(p),
+                  zona.incluye(p, ciudades: ciudades) || seguidos.contains(p.lugar),
                   categorias.isEmpty ? !ocultas.contains(p.categoria) : categorias.contains(p.categoria) else { return false }
             switch precio {
             case .todo: break
@@ -203,18 +200,21 @@ struct Filtro: Hashable {
             return texto.isEmpty || [p.titulo, p.lugar, p.comuna ?? "", p.descripcion]
                 .contains { $0.contiene(texto) }
         }
-        return Dictionary(grouping: visibles) { esNovedad($0) ? "" : max($0.inicio, rango.lowerBound) }
-            .map { dia, lista in
-                Seccion(id: dia, panoramas: lista.sorted { dia.isEmpty && $0.inicio != $1.inicio ? $0.inicio < $1.inicio : antes($0, $1) })
-            }
+        let suyos = Grupo.juntar(visibles.filter { seguidos.contains($0.lugar) }, ahora: ahora, nuevosDesde: Dia.sumar(-3, a: ahora))
+        let otros = Grupo.juntar(visibles.filter { !seguidos.contains($0.lugar) }, ahora: ahora)
+        func dia(_ g: Grupo) -> String { max(g.proxima.inicio, rango.lowerBound) }
+        let porDia = Dictionary(grouping: otros, by: dia)
+            .map { Seccion(id: $0.key, grupos: $0.value.sorted { Self.orden($0) < Self.orden($1) }) }
             .sorted { $0.id < $1.id }
+        guard !suyos.isEmpty else { return porDia }
+        return [Seccion(id: "", grupos: suyos.sorted { a, b in
+            a.yaFue == b.yaFue && dia(a) != dia(b) ? dia(a) < dia(b) : Self.orden(a) < Self.orden(b)
+        })] + porDia
     }
 
-    /// Primero los lugares seguidos; después lo que solo ocurre ese día, luego lo que dura más y al final la cartelera de cine.
-    private func antes(_ a: Panorama, _ b: Panorama) -> Bool {
-        func orden(_ p: Panorama) -> (Int, Int, String, String) {
-            (seguidos.contains(p.lugar) ? 0 : 1, p.categoria == "Cine" ? 2 : p.inicio == p.fin ? 0 : 1, p.horas.first ?? "99", p.titulo)
-        }
-        return orden(a) < orden(b)
+    /// Primero lo que solo ocurre ese día, luego lo que dura más, después la cartelera de cine y al final lo que ya fue.
+    private static func orden(_ g: Grupo) -> (Int, String, String) {
+        let p = g.proxima
+        return (g.yaFue ? 3 : p.categoria == "Cine" ? 2 : p.inicio == p.fin ? 0 : 1, p.horas.first ?? "99", g.nombre)
     }
 }

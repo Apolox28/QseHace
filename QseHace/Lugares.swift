@@ -131,21 +131,19 @@ struct LugaresView: View {
 struct LugarView: View {
     let lugar: String
     @EnvironmentObject private var almacen: Almacen
+    @State private var abierto: Grupo?
 
     var body: some View {
         let suyos = (almacen.publicacion?.eventos ?? []).filter { $0.lugar == lugar && $0.fin >= Dia.clave(Date()) }
         List {
-            ForEach(suyos) { p in
-                TarjetaView(panorama: p, compacta: true, conDia: true)
-                    .background(NavigationLink("") { DetalleView(panorama: p) }.opacity(0))
-                    .filaLimpia()
-            }
+            TarjetasView(grupos: Grupo.juntar(suyos, ahora: Date()), conDia: true) { abierto = $0 }
             if suyos.isEmpty {
                 Text("No hay nada anunciado por ahora. Si lo sigues, te avisaremos cuando publique algo.")
                     .foregroundColor(.secondary).filaLimpia()
             }
         }
         .listStyle(.plain)
+        .abre($abierto)
         .navigationTitle(lugar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { SeguirBoton(lugar: lugar) }

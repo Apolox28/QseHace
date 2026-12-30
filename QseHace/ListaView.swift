@@ -6,9 +6,10 @@ struct ListaView: View {
     @State private var eligiendoZona = false
     @State private var eligiendoDia = false
     @State private var ahora = Date()
+    @State private var abierto: Grupo?
+    @State private var enHistorial = false
     /// Se calculan aparte: filtrar miles de panoramas en cada dibujo trabaría la lista.
     @State private var secciones: [Filtro.Seccion]?
-    @AppStorage(Ajuste.compacta) private var compacta = false
     @AppStorage(Ajuste.ocultas) private var ocultas = ""
     @AppStorage(Ajuste.seguidos) private var seguidos = ""
     @AppStorage(Ajuste.alAbrir) private var alAbrir = AlAbrir.todos
@@ -57,14 +58,28 @@ struct ListaView: View {
                 }
                 ForEach(secciones ?? []) { seccion in
                     Section {
-                        ForEach(seccion.panoramas) { p in
-                            TarjetaView(panorama: p, compacta: compacta, conDia: seccion.id.isEmpty)
-                                .background(NavigationLink("") { DetalleView(panorama: p) }.opacity(0))
-                                .filaLimpia()
+                        if seccion.id.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(alignment: .top, spacing: 12) {
+                                    ForEach(seccion.grupos) { g in
+                                        Button { abierto = g } label: { TarjetaView(grupo: g, conDia: true).frame(width: 150) }
+                                    }
+                                }
+                                .padding(.horizontal, 16)
+                            }
+                            .buttonStyle(.plain)
+                            .listRowSeparator(.hidden).listRowInsets(EdgeInsets())
+                        } else {
+                            TarjetasView(grupos: seccion.grupos) { abierto = $0 }
                         }
                     } header: {
-                        Text(seccion.id.isEmpty ? "Nuevo en tus lugares" : Dia.titulo(seccion.id, ahora: ahora))
-                            .font(.title3.bold()).foregroundColor(.primary).textCase(nil)
+                        HStack {
+                            Text(seccion.id.isEmpty ? "Tus lugares" : Dia.titulo(seccion.id, ahora: ahora)).font(.title3.bold()).foregroundColor(.primary)
+                            Spacer()
+                            Text("\(seccion.grupos.count)").font(.subheadline.bold()).foregroundColor(.secondary)
+                                .accessibilityLabel("\(seccion.grupos.count) panoramas")
+                        }
+                        .textCase(nil)
                     }
                 }
                 if secciones == nil {
@@ -80,10 +95,13 @@ struct ListaView: View {
             .listStyle(.plain)
             .navigationTitle("QseHace")
             .toolbar {
-                NavigationLink { HistorialView(zona: filtro.zona) } label: {
+                Button { enHistorial = true } label: {
                     Label("Historial", systemImage: "clock.arrow.circlepath")
                 }
             }
+            .abre($abierto)
+            // Un enlace dentro de la barra se cierra solo cuando la lista se actualiza.
+            .background(NavigationLink(isActive: $enHistorial) { HistorialView(zona: filtro.zona, vigentes: eventos) } label: { EmptyView() }.hidden())
             .searchable(text: $filtro.busqueda, prompt: "Actividad, lugar o comuna")
             .refreshable { await almacen.actualizar() }
             .sheet(isPresented: $eligiendoZona) {
@@ -136,7 +154,7 @@ struct ListaView: View {
                     ForEach(Ajuste.categorias, id: \.self) { categoria in
                         let activa = filtro.categorias.contains(categoria)
                         Button { filtro.categorias.formSymmetricDifference([categoria]) } label: {
-                            Pastilla(texto: categoria, icono: Panorama.icono(categoria), activa: activa)
+                            Pastilla(texto: categoria, icono: Panorama.icono(categoria), activa: activa, tono: Panorama.color(categoria))
                         }
                         .accessibilityAddTraits(activa ? .isSelected : [])
                     }
@@ -180,6 +198,8 @@ private struct Pastilla: View {
     let texto: String
     let icono: String?
     let activa: Bool
+    /// Color propio de cada tipo, el mismo de sus tarjetas.
+    var tono: Color?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -189,52 +209,9 @@ private struct Pastilla: View {
         .font(.subheadline.weight(activa ? .semibold : .regular))
         .padding(.horizontal, 14)
         .frame(minHeight: 44)
-        .background(Capsule().fill(activa ? Color.accentColor : Color(.secondarySystemFill)))
+        .background(Capsule().fill(activa ? tono ?? .accentColor : tono?.opacity(0.18) ?? Color(.secondarySystemFill)))
         .foregroundColor(activa ? .white : .primary)
         .contentShape(Capsule())
-    }
-}
-
-/// Portada grande, título y lo justo para decidir.
-struct TarjetaView: View {
-    let panorama: Panorama
-    var compacta = false
-    /// Para listas que no están separadas por día.
-    var conDia = false
-
-    var body: some View {
-        Group {
-            if compacta {
-                HStack(spacing: 12) {
-                    PortadaView(panorama: panorama, icono: 30)
-                        .frame(width: 84, height: 84)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                    VStack(alignment: .leading, spacing: 3) { textos }
-                    Spacer(minLength: 0)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    PortadaView(panorama: panorama, completa: panorama.afiche == true)
-                        .frame(height: panorama.afiche == true ? 360 : 190)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                    textos
-                }
-                .padding(.bottom, 10)
-            }
-        }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-    }
-
-    @ViewBuilder private var textos: some View {
-        Text(panorama.titulo).font(.headline).lineLimit(2)
-        Text([panorama.lugar, panorama.comuna].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
-            .font(.subheadline).foregroundColor(.secondary).lineLimit(1)
-        Text([conDia && panorama.inicio == panorama.fin ? Dia.breve(panorama.inicio) : nil, panorama.textoPrecio, panorama.textoHorario].compactMap { $0 }.joined(separator: " · "))
-            .font(.subheadline.weight(.medium))
-            .foregroundColor(panorama.gratis == true ? .gratis : .primary)
-            .lineLimit(1)
     }
 }
 

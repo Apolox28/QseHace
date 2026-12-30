@@ -54,10 +54,17 @@ final class CapturasTests: XCTestCase {
                            detalle(sinImagen).environment(\.sizeCategory, .accessibilityLarge), alto: 1600, ancho: 320)
         UserDefaults.standard.set("Insomnia Teatro Condell|GAM", forKey: Ajuste.seguidos)
         defer { UserDefaults.standard.removeObject(forKey: Ajuste.seguidos) }
+        try await capturar("17-lista-siguiendo", ListaView().environmentObject(agenda).environmentObject(almacen), alto: 1300, espera: 10)
+        let festival = Grupo.juntar(eventos, ahora: Date()).filter { $0.variosTitulos }.max { $0.funciones.count < $1.funciones.count }
+        let funciones = Grupo.juntar(eventos, ahora: Date()).filter { !$0.variosTitulos && $0.lugares.count == 1 && $0.portada.imagen != nil }.max { $0.funciones.count < $1.funciones.count }
+        for (nombre, grupo) in [("18-festival", festival), ("19-funciones", funciones)] {
+            guard let grupo = grupo else { continue }
+            try await capturar(nombre, NavigationView { GrupoView(grupo: grupo) }.navigationViewStyle(.stack).environmentObject(agenda), alto: 1300, espera: 8)
+        }
         try await capturar("13-lugares", LugaresView().environmentObject(agenda).environmentObject(almacen))
         try await capturar("14-un-lugar", NavigationView { LugarView(lugar: "GAM") }.navigationViewStyle(.stack)
             .environmentObject(agenda).environmentObject(almacen))
-        try await capturar("15-historial", NavigationView { HistorialView(zona: .region("Metropolitana")) }.navigationViewStyle(.stack)
+        try await capturar("15-historial", NavigationView { HistorialView(zona: .region("Metropolitana"), vigentes: eventos) }.navigationViewStyle(.stack)
             .environmentObject(agenda), espera: 10)
         try await capturar("6-agenda-vacia", AgendaView().environmentObject(agenda), espera: 2)
 

@@ -14,14 +14,14 @@ struct DetalleView: View {
         let coordenada: CLLocationCoordinate2D
     }
 
-    private var yaPaso: Bool { panorama.fin < Dia.clave(Date()) }
+    private var yaPaso: Bool { panorama.termino(Date()) }
     private var guardado: Guardado? { agenda.guardados.first { $0.id == panorama.id } }
     private var donde: String { panorama.direccion.isEmpty ? panorama.lugar : panorama.direccion }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                PortadaView(panorama: panorama, completa: panorama.afiche == true)
+                PortadaView(panorama: panorama, completa: panorama.afiche == true, lado: 1100)
                     .frame(height: panorama.afiche == true ? 480 : 260)
                 VStack(alignment: .leading, spacing: 20) {
                     datos
