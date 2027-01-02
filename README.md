@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/pantallas.png" alt="Pantallas de QseHace: lista de panoramas, funciones de un festival, un lugar y calendario">
+  <img src="docs/pantallas.png" alt="Pantallas de QseHace: lista de panoramas, funciones de un festival, un lugar y lugares para seguir">
 </p>
 
 ---
@@ -33,7 +33,8 @@
 **🎭 Encontrar panoramas**
 - Cine, música, teatro, festivales, arte y más
 - Primero lo de hoy; lo que ya terminó se ve atenuado
-- Las funciones de una obra, película o festival, juntas en una sola tarjeta
+- Una cartelera por cine y día, y las funciones de una obra juntas en una sola tarjeta
+- Los festivales que vienen, arriba de todo aunque falten semanas
 - Con descripción, precio y afiche o foto de portada
 
 **📍 Elegir dónde**
