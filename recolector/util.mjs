@@ -41,6 +41,13 @@ REGION_DE.set("calera", REGION_DE.get("la calera"));
 REGION_DE.set("llaillay", REGION_DE.get("llay llay"));
 REGION_DE.set("puerto natales", REGION_DE.get("natales"));
 
+/** La comuna nombrada en medio de una frase: "Machalí Criollo 2027". Gana la de nombre más largo. */
+export function comunaEnFrase(s) {
+  const t = ` ${normal(s)} `;
+  const clave = [...REGION_DE.keys()].filter((c) => t.includes(` ${c} `)).sort((a, b) => b.length - a.length)[0];
+  return REGION_DE.get(clave) ?? null;
+}
+
 /** Busca la comuna en una dirección separada por comas o guiones, partiendo por el final. */
 export function comunaDe(direccion = "") {
   const partes = (direccion ?? "").split(/,|\s[-–|]\s|\n/).reverse().map((p) => normal(p.replace(/\b\d{7}\b/g, "")));

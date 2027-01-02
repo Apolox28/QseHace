@@ -18,6 +18,8 @@ const FUENTES = {
   Welcu: fuentes.welcu,
   TicketPro: fuentes.ticketPro,
   "TelónTicket": fuentes.telonTicket,
+  Pindoor: fuentes.pindoor,
+  "Fiestas costumbristas": fuentes.fiestasCostumbristas,
   "Espacios culturales": fuentes.espaciosCulturales,
   "Redes y prensa": fuentes.redesYPrensa,
 };
@@ -57,6 +59,14 @@ const deRedes = (e) => e.fuente === "Redes y prensa";
 /** Lo mismo anunciado en dos sitios: igual día y comuna, horario compatible y casi el mismo nombre. */
 export function esElMismo(a, b) {
   if (a.fuente === b.fuente || a.inicio !== b.inicio || a.comuna !== b.comuna) return false;
+  // La red social suele dar la hora de apertura y la boletería la del show: si el texto nombra lo que se vende ahí ese día, es lo mismo.
+  if (deRedes(a) !== deRedes(b) && normal(a.lugar) === normal(b.lugar)) {
+    const [red, web] = deRedes(a) ? [a, b] : [b, a];
+    const nombre = palabras(web.titulo);
+    const escrito = palabras(red.titulo + " " + red.descripcion);
+    const hallados = [...nombre].filter((p) => escrito.has(p)).length;
+    if (hallados >= 2 && hallados / nombre.size >= 0.4) return true;
+  }
   if (a.horas.length && b.horas.length && !a.horas.some((h) => b.horas.includes(h))) return false;
   const [x, y] = [palabras(a.titulo), palabras(b.titulo)];
   const comunes = [...x].filter((p) => y.has(p)).length;
@@ -89,6 +99,7 @@ function sinRepetidos(eventos) {
     // El nombre de la boletería dice qué es; el de una red social puede ser solo un saludo.
     if (deRedes(otro) && !deRedes(e)) Object.assign(otro, { id: e.id, titulo: e.titulo, url: e.url, fuente: e.fuente, gratis: e.gratis ?? otro.gratis, precio: e.precio ?? otro.precio });
     if (!otro.horas.length) otro.horas = e.horas;
+    if (e.descripcion.length > otro.descripcion.length) otro.descripcion = e.descripcion;
     if (e.afiche && !otro.afiche) Object.assign(otro, { imagen: e.imagen, afiche: true });
     otro.imagen ??= e.imagen;
     otro.gratis ??= e.gratis;
@@ -101,6 +112,9 @@ function sinRepetidos(eventos) {
 // El mismo lugar con otro nombre: sin esto, seguir "GAM" no avisaría de lo publicado como "Centro Cultural Gabriela Mistral".
 const ALIAS = [
   [/gabriela mistral|^(?:centro (?:cultural )?)?gam$/, "GAM"],
+  [/^trotamundos(?: (?:valparaiso|valpo))?$/, "Trotamundos", "Valparaíso"],
+  [/^(?:club )?(?:el )?huevo$/, "El Huevo", "Valparaíso"],
+  [/^insomnia/, "Insomnia Teatro Condell", "Valparaíso"],
   [/matucana 100/, "Matucana 100"],
   [/^cine arte(?: (?:de )?vina del mar)?$/, "Cine Arte Viña del Mar", "Viña del Mar"],
 ];
@@ -117,6 +131,9 @@ function mismoNombre(a, b) {
   const [corto, largo] = x.length < y.length ? [x, y] : [y, x];
   if (corto.length >= 8 && largo.startsWith(corto + " ")) return true;
   const [p, q] = [palabras(a.titulo), palabras(b.titulo)];
+  // Tres publicaciones sobre el mismo concierto: el nombre de una aparece en el texto de la otra.
+  const nombra = (corto, e) => { const escrito = palabras(e.titulo + " " + e.descripcion); return corto.size && [...corto].filter((w) => escrito.has(w)).length / corto.size >= 0.75; };
+  if (deRedes(a) && deRedes(b) && a.inicio === b.inicio && a.fin === b.fin && (nombra(p, b) || nombra(q, a))) return true;
   return Math.min(p.size, q.size) >= 2 && ([...p].every((w) => q.has(w)) || [...q].every((w) => p.has(w)));
 }
 
@@ -146,6 +163,42 @@ export function sumar(previos, nuevos, hoy, ahora) {
   const conocidos = new Map(limpiar(previos, "").map((e) => [clave(e), e.agregado ?? null]));
   return limpiar([...nuevos, ...previos.filter((e) => !leidas.has(e.url))], hoy)
     .map((e) => ({ ...e, agregado: conocidos.has(clave(e)) ? conocidos.get(clave(e)) : ahora }));
+}
+
+const FESTIVALES = Object.entries(JSON.parse(readFileSync(new URL("festivales.json", import.meta.url), "utf8"))).map(([nombre, patron]) => [nombre, new RegExp(patron)]);
+
+/**
+ * Anota de qué festival es cada actividad. Los conocidos están en festivales.json; los demás se descubren solos:
+ * el mismo "Festival X" o "X 2027" encabezando tres actividades distintas.
+ */
+export function marcarFestivales(eventos) {
+  const candidatos = new Map();
+  for (const e of eventos) {
+    delete e.festival;
+    const conocido = FESTIVALES.find(([, patron]) => patron.test(normal(e.titulo)));
+    if (conocido) {
+      e.festival = conocido[0];
+      continue;
+    }
+    for (const trozo of e.titulo.split(/\s*[|:·]\s*|\s[–-]\s|\. /).slice(0, 3)) {
+      const nombre = trozo.trim().replace(/^(?:inauguraci[oó]n|clausura|cierre)(?: del?)? /i, "");
+      if (nombre.length > 60 || !/^\p{L}.*(?:festival \p{L}|\p{L} festival)|^festival \p{L}|^\p{L}.{3,40} 20\d\d$/iu.test(nombre) || /\b(?:tour|gira|temporada|abono|cartelera|verano|taller|año nuevo|navidad|preventa|campamento|colonias?)\b|(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre) 20/i.test(nombre)) continue;
+      const grupo = candidatos.get(normal(nombre)) ?? candidatos.set(normal(nombre), { nombre, suyos: [] }).get(normal(nombre));
+      grupo.suyos.push(e);
+      break;
+    }
+  }
+  for (const { nombre, suyos } of candidatos.values())
+    if (new Set(suyos.map((e) => normal(e.titulo) + e.lugar)).size >= 3) for (const e of suyos) e.festival = nombre;
+  return eventos;
+}
+
+/** "CHICARICA EN TEATRO MONTEALEGRE DE VALPARAÍSO": el lugar ya se muestra aparte. */
+export function sinLugar(titulo, lugar) {
+  const sala = normal(lugar).split(" ").slice(0, 2).join(" ");
+  if (sala.length < 5) return titulo;
+  for (const m of titulo.matchAll(/\s+(?:en(?: el| la)?|[-–|@])\s+/giu)) if (m.index >= 5 && normal(titulo.slice(m.index + m[0].length)).startsWith(sala)) return titulo.slice(0, m.index);
+  return titulo;
 }
 
 const DIAS_HISTORIAL = 90;
@@ -178,9 +231,12 @@ export function limpiar(eventos, hoy) {
     else {
       // "2027El abono" y "canciones.Entradas": textos que la fuente publicó pegados.
       const descripcion = describir(e).replace(/(\d|\p{Ll}{3}|[.!?:])(?=[\p{Lu}¡¿]\p{Ll})/gu, "$1 ");
+      if (e.gratis === null || e.gratis === undefined) Object.assign(e, fuentes.precioEscrito(`${e.descripcion} ${textoDelAfiche(e)}`));
+      // Las boleterías solo venden: sin precio a la vista, igual es pagado.
+      if (e.gratis === null && ["TelónTicket", "PuntoTicket", "TicketPro"].includes(e.fuente)) e.gratis = false;
       // Algunas fichas ponen la fecha donde va la dirección.
       const direccion = /\d{1,2}:\d{2}\s*hrs/.test(e.direccion) ? [e.lugar, e.comuna].filter(Boolean).join(", ") : e.direccion;
-      unicos.set(id, { ...e, id, url, titulo: tituloLimpio(e.titulo), descripcion, direccion, imagen: urlSegura(e.imagen) });
+      unicos.set(id, { ...e, id, url, titulo: tituloLimpio(sinLugar(e.titulo, e.lugar)), descripcion, direccion, imagen: urlSegura(e.imagen) });
     }
   }
   return sinContenidos(sinRepetidos([...unicos.values()])).sort((a, b) => a.inicio.localeCompare(b.inicio) || a.titulo.localeCompare(b.titulo));
@@ -242,10 +298,16 @@ async function principal() {
   const historial = archivar(leerEventos(pasados), previos, hoy);
   for (const e of [...eventos, ...historial]) e.imagen = fuentes.IMAGENES_AL_DIA.get(e.url) ?? e.imagen;
   await completarImagenes(eventos);
+  marcarFestivales(eventos);
   // Para poder seguir también los lugares que hoy no tienen nada anunciado.
   const lugares = [...new Set([...eventos.map((e) => e.lugar), ...fuentes.SEDES.map((s) => lugarUnico(s.split(",")[0], s.split(", ").pop()))])].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  // El logo de un lugar es la foto de su cuenta; los de cuentas que hoy no tocaba leer se conservan.
+  const logos = existsSync(archivo) ? (JSON.parse(readFileSync(archivo, "utf8")).logos ?? {}) : {};
+  for (const { sede, url } of fuentes.LOGOS.values()) if (sede && urlSegura(url)) logos[lugarUnico(sede.split(",")[0], sede.split(", ").pop())] = url;
+  const cinemark = ["cinemark_chile", "cinemarkchile", "cinemark.chile"].map((c) => fuentes.LOGOS.get(c)?.url).find(urlSegura);
+  if (cinemark) logos.Cinemark = cinemark;
   // Primero el historial: si algo falla entremedio, lo pasado no se pierde.
-  for (const [destino, datos] of [[pasados, { generado, eventos: historial }], [archivo, { generado, lugares, eventos }]]) {
+  for (const [destino, datos] of [[pasados, { generado, eventos: historial }], [archivo, { generado, lugares, logos, eventos }]]) {
     const temporal = new URL(destino.href + ".tmp");
     writeFileSync(temporal, JSON.stringify(datos));
     renameSync(temporal, destino);

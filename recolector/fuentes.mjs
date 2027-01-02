@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { texto, jsonld, comunaDe, comunaAlFinal, regionDe, tramos, horas, categoriaDe, finDe, punto, describir, hash, normal, sumarDias, MESES } from "./util.mjs";
+import { texto, jsonld, comunaDe, comunaAlFinal, comunaEnFrase, regionDe, tramos, horas, categoriaDe, finDe, punto, describir, hash, normal, sumarDias, MESES } from "./util.mjs";
 import { esAfiche, leerAfiches, tituloDelAfiche } from "./afiches.mjs";
 
 const AGENTE = "Mozilla/5.0 (compatible; QseHace/1.0)";
@@ -491,16 +491,73 @@ export async function espaciosCulturales({ previos, hoy, maxPaginas }) {
   return listas.flat();
 }
 
+// ---------- Pindoor: agenda de Valparaíso, con bares y salas que no están en otra parte ----------
+
+export async function pindoor({ previos, maxPaginas = 300 }) {
+  const mapa = await bajar("https://pindoor.cl/sitemap.xml");
+  const urls = [...new Set([...mapa.matchAll(/<loc>(https:\/\/pindoor\.cl\/panoramas\/[a-z0-9-]+-\d+)<\/loc>/g)].map((m) => m[1]))].slice(0, maxPaginas);
+  return conFichas(urls.map((url) => ({ url, resumen: "" })), previos, async ({ url }) => {
+    const e = jsonld(await bajar(url)).find((x) => x["@type"] === "Event");
+    if (!e || /cancel|postpon/i.test(e.eventStatus ?? "")) return [];
+    const lugar = comunaDe(e.location?.address?.addressLocality);
+    if (!lugar) return [];
+    const sala = texto(e.location.name);
+    const descripcion = texto(e.description);
+    const gratis = e.isAccessibleForFree ?? null;
+    return [{
+      titulo: texto(e.name), descripcion, inicio: e.startDate.slice(0, 10), fin: finDe(e.startDate, e.endDate), horas: horas(e.startDate.slice(11, 16)),
+      lugar: sala, direccion: `${sala}, ${lugar.comuna}`, ...lugar, gratis, precio: gratis ? null : precioDe(descripcion).precio,
+      categoria: categoriaDe(texto(e.name), sala, "concierto"), imagen: [e.image].flat()[0] ?? null, ...punto(),
+    }];
+  });
+}
+
+// ---------- Fiestas costumbristas: festivales y fiestas de verano de todo Chile ----------
+
+/** Una nota es de una fiesta ("Machalí Criollo 2027: fechas y lugar") o el calendario de una comuna, con una actividad por línea. */
+export function leerFiesta({ titulo, html, imagen, publicado }, hoy) {
+  const cuerpo = texto(html.replace(/<nav[\s\S]*?<\/nav>/g, " "));
+  const lugar = comunaEnFrase(titulo.replace(/regi[oó]n de(?:l| la| los)? .*/i, "")) ?? comunaDe(cuerpo.match(/comuna de ([\p{Lu}][\p{L}’' ]+?)(?=[,.;]| en | y |$)/u)?.[1]);
+  if (!lugar || /postulaci[oó]n(?:es)? abierta|suspendid|cancelad/i.test(titulo)) return [];
+  const vigente = (f) => f.fin >= hoy && f.inicio <= sumarDias(hoy, 400);
+  const armar = (nombre, f, sala, hs, descripcion) => ({ titulo: nombre, descripcion: descripcion.slice(0, 1500), ...f, horas: hs, lugar: sala || lugar.comuna, direccion: [sala, lugar.comuna].filter(Boolean).join(", "), ...lugar, ...precioDe(descripcion), categoria: categoriaDe(nombre, "festival"), imagen: imagen ?? null, ...punto() });
+  const lineas = [...html.matchAll(/<(li|p|tr)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => texto(m[2])).filter((l) => l.length < 220);
+  const items = lineas.flatMap((l) => {
+    const m = l.match(new RegExp(`^((?:(?:${DIA})\\s+)?\\d{1,2}[^:]{0,40}?(?:${MESES.join("|")})[^:,]{0,25}(?:,?\\s*(?:desde )?(?:las )?\\d{1,2}[:.]\\d\\d[^:]{0,20})?):\\s+(.{5,})$`, "iu"));
+    if (!m || /cierre de|postulaci/i.test(m[2])) return [];
+    const [nombre, ...resto] = m[2].replace(/\.$/, "").split(/, | en (?=[\p{Lu}])/u);
+    return nombre.length < 5 || /^dos nuevas/.test(nombre) ? [] : tramos(m[1], publicado).filter(vigente).map((f) => armar(nombre[0].toUpperCase() + nombre.slice(1), f, resto.filter((r) => !/\d{1,2}[:.]\d\d|fecha|confirm/i.test(r)).join(", ").slice(0, 80), horas(m[1]), `${m[2]} ${titulo}`));
+  });
+  if (items.length >= 3) return items;
+  if (/calendario|panoramas/i.test(titulo)) return items;
+  const sala = cuerpo.match(/Lugar(?:es)?: ([^.:]{4,80}?)\./)?.[1]?.split(",")[0] ?? "";
+  const fechas = tramos(cuerpo.match(/Fechas?: ([^.]{6,160})\./)?.[1] ?? cuerpo.slice(0, 500), publicado).filter(vigente);
+  return fechas.slice(0, 3).map((f) => armar(titulo.split(":")[0], f, /pendiente|confirm/i.test(sala) ? "" : sala, [], cuerpo.split("Indice Toggle")[0])).map((e) => ({ ...e, ...precioEscrito(cuerpo) }));
+}
+
+export async function fiestasCostumbristas({ previos, hoy, maxPaginas = 3 }) {
+  const notas = [];
+  for (let n = 1; n <= maxPaginas; n++) {
+    const pagina = JSON.parse(await bajar(`https://www.fiestascostumbristas.cl/wp-json/wp/v2/posts?per_page=100&page=${n}&after=${sumarDias(hoy, -150)}T00:00:00&_embed=wp:featuredmedia`));
+    notas.push(...pagina);
+    if (pagina.length < 100) break;
+  }
+  return notas.flatMap((x) => leerFiesta({ titulo: texto(x.title.rendered), html: x.content.rendered, publicado: x.date.slice(0, 10), imagen: x._embedded?.["wp:featuredmedia"]?.[0]?.source_url }, hoy).map((e) => ({ ...e, url: x.link })));
+}
+
 // ---------- Instagram y prensa: texto libre, leído con reglas ----------
 
 // Cuenta: "Lugar, Comuna". Vacío si no tiene sede fija: ahí el lugar debe venir en la publicación.
 const CUENTAS = JSON.parse(readFileSync(new URL("cuentas.json", import.meta.url), "utf8"));
 /** Lugares que se pueden seguir aunque hoy no anuncien nada. */
 export const SEDES = [...Object.values(CUENTAS), ...Object.values(SITIOS)].filter(Boolean);
-const PRENSA = ["https://www.cultura.gob.cl/feed/", "https://www.santiagocultura.cl/feed/", "https://www.chileestuyo.cl/feed/", "https://g5noticias.cl/feed/", "https://www.cclm.cl/feed/", "https://www.latercera.com/arc/outboundfeeds/rss/category/finde/?outputType=xml"];
+const PRENSA = ["https://www.cultura.gob.cl/feed/", "https://www.santiagocultura.cl/feed/", "https://www.chileestuyo.cl/feed/", "https://g5noticias.cl/feed/", "https://www.cclm.cl/feed/", "https://radio.uchile.cl/feed/", "https://www.futuro.cl/feed", "https://encuentrov.cl/feed/", "https://www.rocklegacy.cl/feed/", "https://zumbido.cl/feed/", "https://disfrutasantiago.cl/feed/", "https://www.latercera.com/arc/outboundfeeds/rss/category/finde/?outputType=xml"];
 
 /** API oficial (Business Discovery): lee publicaciones de cuentas profesionales públicas. */
 const CUENTAS_POR_CORRIDA = 185;
+
+/** La foto de perfil de cada cuenta leída: el logo del lugar. */
+export const LOGOS = new Map();
 
 async function publicacionesInstagram() {
   const { INSTAGRAM_TOKEN: token, INSTAGRAM_USER_ID: id } = process.env;
@@ -517,7 +574,7 @@ async function publicacionesInstagram() {
   const turno = [...cuentas.slice(desde), ...cuentas.slice(0, desde)].slice(0, CUENTAS_POR_CORRIDA);
   for (let i = 0; i < turno.length; i++) {
     const [cuenta, sede] = turno[i];
-    const campos = `business_discovery.username(${cuenta}){profile_picture_url,media.limit(30){caption,permalink,timestamp,media_type,media_url${miniatura}}}`;
+    const campos = `business_discovery.username(${cuenta}){name,profile_picture_url,media.limit(30){caption,permalink,timestamp,media_type,media_url${miniatura}}}`;
     try {
       await dormir(500);
       // Sin el token en los mensajes de error: los registros de Actions son públicos.
@@ -533,6 +590,7 @@ async function publicacionesInstagram() {
         if ([4, 190].includes(j.error?.code)) break; // Límite de consultas o clave vencida: las demás fallarían igual.
         continue;
       }
+      LOGOS.set(cuenta, { sede, nombre: j.business_discovery?.name ?? "", url: j.business_discovery?.profile_picture_url });
       for (const m of j.business_discovery?.media?.data ?? []) {
         if (m.caption) salida.push({ cuenta, url: m.permalink, publicado: m.timestamp.slice(0, 10), cuerpo: m.caption, sede, imagen: (m.media_type === "VIDEO" ? m.thumbnail_url : m.media_url) ?? null, perfil: j.business_discovery.profile_picture_url });
       }
@@ -604,7 +662,13 @@ function conFechas(s, publicado) {
     });
 }
 
-const LIBRE = /(?<!estacionamiento |niñ[oa]s )(?<!\p{L})(?:gratis|gratuit[oa]s?|entradas? (?:liberada|libre)s?|acceso (?:liberado|libre)|sin costo)(?!\p{L})/iu;
+const LIBRE = /(?<!estacionamiento |niñ[oa]s )(?<!\p{L})(?:gratis|gratuit[oa]s?|(?:entradas?|ingreso|acceso) (?:es )?(?:liberad[oa]|libre)s?|(?:concierto|funci[oó]n|actividad|evento)(?:es)? liberad[oa]s?|libre acceso|abierto a (?:todo p[uú]blico|la comunidad)|sin costo|costo cero|aporte voluntario|a la gorra)(?!\p{L})/iu;
+const DE_PAGO = /(?<!\p{L})(?:entradas? (?:(?:disponibles?|ya|est[aá]n) )*(?:en|a la venta|por|v[ií]a|desde)|tickets?|preventa|boleter[ií]as?|venta de entradas|a la venta|compra (?:tu|tus|aqu[ií])|passline|puntoticket|portaltickets|ticketplus|ticketmaster|portaldisc|eventrid|valor(?:es)?:|adhesi[oó]n:|2x1)(?!\p{L})/iu;
+/** Lo que dice el texto (o el afiche) cuando la fuente no informa el precio; nunca se inventa un monto. */
+export function precioEscrito(s) {
+  const p = precioDe(s);
+  return p.gratis === null && DE_PAGO.test(s) ? { gratis: false, precio: null } : p;
+}
 const precioDe = (s) => {
   const precios = [...s.matchAll(/\$\s?(\d{1,3}(?:\.\d{3})+|\d{3,6})(?!\d)/g)].map((m) => +m[1].replace(/\./g, "")).filter((n) => n >= 500);
   return { gratis: precios.length ? false : LIBRE.test(s) ? true : null, precio: precios.length ? Math.min(...precios) : null };
@@ -616,6 +680,9 @@ const ETIQUETA = /^[^\p{L}\d]*(?:cu[aá]ndo|d[oó]nde|lugar|direcci[oó]n|fechas
 const RELLENO = new RegExp(`${DIA}|\\b(?:hoy|mañana|este|esta|estos|atenci[oó]n|nuevo|[uú]ltim[oa]s?|cupos|entradas?|hrs?|horas?|d[ií]as|cartelera|programaci[oó]n|funciones|de|del|al|el|la|los|las|a las|desde|${MESES.join("|")})\\p{L}*`, "giu");
 
 /** El nombre dentro de una línea, o nada si solo trae fecha, hora o un saludo. */
+// "Desliza y entérate" o "¿Nos juntamos a bailar?" no dicen qué hay: el nombre está más abajo o en el afiche.
+const SALUDO = /^[^\p{L}]*(?:desliza|repost|te enteraste|mi gente|qu[eé] (?:manera|ganas|lind|buen|mejor)|nos (?:juntamos|vemos|encontramos|vamos)|sorpresa|[uú]ltim[oa]s? (?:funci|cupos|entradas|semana|d[ií]as)|se viene|se graba|ya (?:viene|llega|est|tenemos|falta|comen)|llegamos|hol[aie]|atenci|amig[oa@]|familia|vecin|comunidad|feliz|comen[cz]|empez|partimos|arranc|prep[aá]r|no (?:te|se) (?:lo )?pierdan?|te (?:esperamos|invitamos|contamos)|l[oae]s (?:esperamos|invitamos)|agenda(?:te)?(?!\p{L} cultural)|save the date|anota|s[uú]mate|ven (?:a|y)|quedan|falta|seguimos|cerramos|este (?:verano|fin|s[aá]bado|viernes)|primera meta|una historia|una colaboraci|qui[eé]n|sab[ií]as|list[oa]s|sold out|agotad)(?!\p{Lu}{3})|\?\s*$/iu;
+
 function nombreEn(linea) {
   if (ETIQUETA.test(linea)) return null;
   const t = sinAdornos(linea).replace(/^[^\p{L}\d¡¿“"«(]+|[\s|•·:*_\-–—,(]+$/gu, "").replace(/^[\d\s.)-]+(?=[\p{L}¡¿“"«])/u, (n) => (/\d/.test(n) && n.length > 4 ? n : n.replace(/^\d{1,2}[.)-]\s*/, "")));
@@ -626,7 +693,8 @@ function nombreEn(linea) {
 }
 
 /** Lo que va justo sobre la fecha ("RECITAL DE PIANO / 26 de enero"), lo que va entre comillas o la primera línea con sentido. */
-function tituloDe(lineas, tieneFecha) {
+function tituloDe(todas, tieneFecha, estricto) {
+  const lineas = estricto ? todas.slice(0, 5).filter((l) => !SALUDO.test(l)) : todas;
   const i = lineas.findIndex((l) => l.length <= 70 && tieneFecha(l));
   const previa = i > 0 && lineas[i - 1].length <= 80 && !/[.:!?…]\s*$/.test(sinAdornos(lineas[i - 1])) ? nombreEn(lineas[i - 1]) : null;
   if (previa) return previa;
@@ -644,7 +712,8 @@ export function leerTexto(t, hoy) {
   const afiche = t.lectura && esAfiche(t.lectura);
   const escrito = t.lectura?.lineas.filter(([s, c]) => c >= 0.8 && /[\p{L}\d]/u.test(s)).map(([s]) => s).join(" ") ?? "";
   if (/suspendid|cancelad/i.test(escrito)) return [];
-  const eventos = leerCuerpo(t, hoy).map((e) => ({ ...e, afiche }));
+  const nombre = afiche ? tituloDelAfiche(t.lectura, t.sede ?? "") : null;
+  const eventos = leerCuerpo({ ...t, nombre }, hoy).map((e) => ({ ...e, afiche }));
   if (!afiche) return eventos;
   // "13.01" es una fecha si el afiche trae la hora aparte.
   const conBarra = (s) => s.replace(/(?<![\d.:$])(\d\d)\.(0[1-9]|1[0-2])(?![\d.]|\s*h)/g, "$1/$2");
@@ -653,7 +722,7 @@ export function leerTexto(t, hoy) {
   if (eventos.length) return new Set(eventos.map((e) => e.inicio)).size === 1 && horas.length === 1 ? eventos.map((e) => (e.horas.length ? e : { ...e, horas })) : eventos;
   // Sin hora suele ser un saludo, un aviso de cierre o un resumen de la semana.
   if (!horas.length || /cerrad|horarios? de|bolete[rn][ií]as?|feliz/i.test(texto)) return [];
-  const [base] = leerCuerpo({ ...t, nombre: tituloDelAfiche(t.lectura, t.sede ?? ""), cuerpo: `${t.cuerpo}\nEntradas: ${texto}` }, hoy);
+  const [base] = leerCuerpo({ ...t, nombre, cuerpo: `${t.cuerpo}\nEntradas: ${texto}` }, hoy);
   if (!base) return [];
   const citado = t.cuerpo.slice(0, 250).match(/[“"«]([^”"»\n]{5,70})[”"»]/)?.[1];
   const titulo = citado ?? tituloDelAfiche(t.lectura, base.lugar) ?? base.titulo;
@@ -712,7 +781,8 @@ function leerCuerpo(t, hoy) {
     if (new Set(items.map((e) => e.titulo)).size >= 3) return items;
   }
   // El nombre del lugar solo no dice qué hay ahí.
-  const titulo = tituloDe(lineas.filter((l) => !normal(base.lugar + " " + lugar.comuna).includes(normal(sinAdornos(l)) || "-")), conFecha) ?? t.nombre;
+  const utiles = lineas.filter((l) => !normal(base.lugar + " " + lugar.comuna).includes(normal(sinAdornos(l)) || "-"));
+  const titulo = tituloDe(utiles, conFecha, true) ?? t.nombre ?? tituloDe(utiles, conFecha);
   return titulo && !normal(base.lugar).includes(normal(titulo)) ? fechas.slice(0, 12).map((f) => armar(titulo, f, horasDe(conFechas(cuerpo, t.publicado)).slice(0, 4))) : [];
 }
 
@@ -736,7 +806,7 @@ export async function redesYPrensa({ previos, hoy }) {
   console.log(`  ${textos.length} textos leídos`);
   // Para saber qué cuentas aportan: publicaciones recientes leídas > panoramas vigentes.
   const porCuenta = Object.entries(Object.groupBy(textos.filter((t) => t.cuenta), (t) => t.cuenta));
-  console.log(`  Instagram, ${porCuenta.length} cuentas: ${porCuenta.map(([c, suyos]) => `@${c} ${suyos.length}>${salida.filter((e) => suyos.some((t) => t.url === e.url)).length}`).join(", ")}`);
+  console.log(`  Instagram, ${porCuenta.length} cuentas: ${porCuenta.map(([c, suyos]) => `@${c} (${LOGOS.get(c)?.nombre}) ${suyos.length}>${salida.filter((e) => suyos.some((t) => t.url === e.url)).length}`).join(", ")}`);
   const releidos = new Set(textos.map((t) => t.url));
   // Las direcciones de imagen de Instagram vencen a los pocos días: se renuevan aunque el panorama ya esté archivado.
   for (const t of textos) if (t.cuenta) IMAGENES_AL_DIA.set(t.url, t.imagen ?? t.perfil ?? null);
