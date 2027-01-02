@@ -64,11 +64,13 @@ struct ListaView: View {
                     franja("Tus lugares") {
                         ForEach(misLugares, id: \.self) { lugar in
                             Button { lugarAbierto = lugar } label: {
-                                VStack(spacing: 6) {
-                                    LogoView(lugar: lugar, url: almacen.publicacion?.logo(lugar)).frame(width: 76, height: 76)
-                                    Text(lugar).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    LogoView(urls: almacen.publicacion?.imagenes(lugar, suyos: eventos.filter { $0.lugar == lugar }) ?? [])
+                                        .frame(width: 132, height: 132)
+                                    // El nombre entero, en las líneas que necesite.
+                                    Text(lugar).font(.subheadline.bold()).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                                 }
-                                .frame(width: 92)
+                                .frame(width: 132, alignment: .leading)
                             }
                         }
                     }
@@ -154,7 +156,7 @@ struct ListaView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(titulo).font(.title3.bold()).padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) { contenido() }.padding(.horizontal, 16)
+                HStack(alignment: .top, spacing: 12) { contenido() }.padding(.horizontal, 16)
             }
         }
         .padding(.vertical, 8)

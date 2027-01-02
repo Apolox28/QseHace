@@ -37,7 +37,10 @@ struct Publicacion: Codable {
     /// La foto de perfil de cada lugar.
     var logos: [String: URL]?
 
-    func logo(_ lugar: String) -> URL? { logos?[lugar] ?? logos?[Grupo.cadena(lugar)] }
+    /// Lo que representa a un lugar: su logo y, si falta o ya no se puede ver, una foto de lo que hace; un afiche, solo a falta de foto.
+    func imagenes(_ lugar: String, suyos: [Panorama]) -> [URL] {
+        [logos?[lugar] ?? logos?[Grupo.cadena(lugar)], suyos.first { $0.imagen != nil && $0.afiche != true }?.imagen, suyos.first { $0.imagen != nil }?.imagen].compactMap { $0 }
+    }
 
     static func leer(_ datos: Data) throws -> Publicacion {
         let lector = JSONDecoder()

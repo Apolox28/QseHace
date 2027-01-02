@@ -10,7 +10,7 @@
 | Fuente | Cómo se lee | Necesita clave |
 |---|---|---|
 | Chile Cultura, Ticketplus, PuntoTicket, PortalTickets, Eventbrite, Cinemark, Cine Arte de Viña, Eventrid, Welcu, TicketPro, TelónTicket y los espacios culturales de `recolector/sitios.json` | Páginas públicas permitidas por su `robots.txt` | No |
-| Instagram (228 cuentas culturales) | API oficial Business Discovery | `INSTAGRAM_TOKEN`, `INSTAGRAM_USER_ID` |
+| Instagram (256 cuentas culturales) | API oficial Business Discovery | `INSTAGRAM_TOKEN`, `INSTAGRAM_USER_ID` |
 | Prensa (La Tercera Finde, Chile es Tuyo, Ministerio de las Culturas y otras) | RSS y notas | No |
 
 Nada depende de servicios de inteligencia artificial ni de pago: Instagram y la prensa se leen con reglas (`leerTexto`). Lo escrito dentro de los afiches se lee con RapidOCR (`leer_afiches.py`), que corre gratis en GitHub Actions. Si falta, el recolector sigue sin él.

@@ -112,7 +112,7 @@ struct LugaresView: View {
                 ForEach(visibles, id: \.self) { lugar in
                     let suyos = porLugar[lugar] ?? []
                     HStack(spacing: 12) {
-                        LogoView(lugar: lugar, url: almacen.publicacion?.logo(lugar)).frame(width: 44, height: 44)
+                        LogoView(urls: almacen.publicacion?.imagenes(lugar, suyos: suyos) ?? [], esquina: 10).frame(width: 48, height: 48)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(lugar)
                             Text([suyos.first?.comuna, suyos.isEmpty ? "Nada anunciado por ahora" : suyos.count == 1 ? "1 panorama" : "\(suyos.count) panoramas"]
@@ -129,35 +129,30 @@ struct LugaresView: View {
     }
 }
 
-/// El logo de un lugar o, si no se conoce, sus iniciales.
+/// El logo de un lugar o la primera imagen suya que se pueda ver.
 struct LogoView: View {
-    let lugar: String
-    let url: URL?
+    let urls: [URL]
+    var esquina: CGFloat = 18
     @State private var imagen: UIImage?
 
-    private var iniciales: String {
-        let palabras = lugar.split(separator: " ").filter { $0.count > 2 || lugar.count < 5 }
-        return palabras.prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
-    }
-
-    /// Siempre el mismo para cada lugar.
-    private var tono: Color {
-        Panorama.color(Ajuste.categorias[lugar.unicodeScalars.reduce(0) { $0 + Int($1.value) } % Ajuste.categorias.count])
-    }
-
     var body: some View {
-        Circle().fill(tono)
+        Color(.secondarySystemBackground)
             .overlay {
-                if let imagen = imagen ?? url.flatMap({ Imagenes.lista($0, lado: 350) }) {
+                if let imagen = imagen ?? urls.first.flatMap({ Imagenes.lista($0, lado: 350) }) {
                     Image(uiImage: imagen).resizable().scaledToFill()
                 } else {
-                    Text(iniciales).font(.headline.bold()).foregroundColor(.white)
+                    Image(systemName: "building.2").font(.title2).foregroundColor(.secondary)
                 }
             }
-            .clipShape(Circle())
-            .overlay(Circle().strokeBorder(Color.primary.opacity(0.12)))
+            .clipShape(RoundedRectangle(cornerRadius: esquina, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: esquina, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
             .accessibilityHidden(true)
-            .task(id: url) { if let url = url { imagen = try? await Imagenes.cargar(url, lado: 350) } }
+            .task(id: urls) {
+                for url in urls {
+                    if let lista = try? await Imagenes.cargar(url, lado: 350) { imagen = lista; return }
+                    if Task.isCancelled { return }
+                }
+            }
     }
 }
 
@@ -173,7 +168,7 @@ struct LugarView: View {
         let dias = Dictionary(grouping: Grupo.juntar(suyos, por: .lugar(desde: hoy), ahora: Date())) { max($0.proxima.inicio, hoy) }
         List {
             HStack(spacing: 14) {
-                LogoView(lugar: lugar, url: almacen.publicacion?.logo(lugar)).frame(width: 72, height: 72)
+                LogoView(urls: almacen.publicacion?.imagenes(lugar, suyos: suyos) ?? []).frame(width: 88, height: 88)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(lugar).font(.title2.bold())
                     Text([suyos.first?.comuna, suyos.isEmpty ? nil : suyos.count == 1 ? "1 panorama" : "\(suyos.count) panoramas"]
