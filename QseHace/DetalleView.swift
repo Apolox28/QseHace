@@ -58,7 +58,7 @@ struct DetalleView: View {
             if !panorama.horas.isEmpty {
                 Label(panorama.horas.joined(separator: ", "), systemImage: "clock")
             }
-            Label(panorama.textoPrecio, systemImage: "ticket")
+            Label(panorama.textoPrecio.map { $0 == "Pago" ? "Entrada pagada" : $0 } ?? "Entrada: consulta en su página", systemImage: "ticket")
                 .foregroundColor(panorama.gratis == true ? .gratis : .primary)
             if !panorama.lugar.isEmpty {
                 HStack {

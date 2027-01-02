@@ -8,23 +8,38 @@ struct Grupo: Identifiable, Hashable {
     /// Las que ya pasaron, por id.
     let terminadas: Set<String>
     var nuevo = false
+    /// Las películas de un cine en un día.
+    var cartelera = false
 
-    var id: String { funciones[0].id }
+    /// Cómo se junta: en la lista, por día; en los destacados, el festival entero; en un lugar, sin esconder nada tras una cartelera.
+    enum Por { case dia(desde: String), completo, lugar(desde: String) }
+
+    /// Los cines de una misma cadena comparten casi toda la cartelera: van en una sola tarjeta.
+    static func cadena(_ lugar: String) -> String { lugar.hasPrefix("Cinemark") ? "Cinemark" : lugar }
+
+    var id: String { funciones[0].id + nombre }
     var yaFue: Bool { terminadas.count == funciones.count }
     /// La que viene o, si ya pasaron todas, la última.
     var proxima: Panorama { funciones.first { !terminadas.contains($0.id) } ?? funciones[funciones.count - 1] }
     /// Manda el afiche; si no hay, la imagen de la web o de Instagram.
     var portada: Panorama { funciones.first { $0.afiche == true && $0.imagen != nil } ?? funciones.first { $0.imagen != nil } ?? proxima }
+    /// Hasta cuatro imágenes distintas.
+    var imagenes: [Panorama] {
+        var vistas = Set<URL>()
+        return Array(funciones.filter { $0.imagen.map { vistas.insert($0).inserted } ?? false }.prefix(4))
+    }
     var variosTitulos: Bool { Set(funciones.map(\.titulo)).count > 1 }
     var lugares: Set<String> { Set(funciones.map(\.lugar)) }
 
     var textoLugar: String {
-        if lugares.count > 1 { return "En \(lugares.count) lugares" }
-        return [proxima.lugar, proxima.comuna].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        if lugares.count > 1 { return "En \(lugares.count) \(cartelera ? "cines" : "lugares")" }
+        // Si la tarjeta ya se llama como el lugar, no se repite.
+        return [proxima.lugar == nombre ? nil : proxima.lugar, proxima.comuna].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     var textoFunciones: String? {
-        funciones.count == 1 ? nil : "\(funciones.count) \(variosTitulos ? "actividades" : "funciones")"
+        if cartelera, variosTitulos { return "\(Set(funciones.map(\.titulo)).count) películas" }
+        return funciones.count == 1 ? nil : "\(funciones.count) \(variosTitulos ? "actividades" : "funciones")"
     }
 
     /// nil cuando la fuente no dice si se paga.
@@ -37,6 +52,7 @@ struct Grupo: Identifiable, Hashable {
     }
 
     func textoCuando(conDia: Bool, ahora: Date = Date()) -> String? {
+        if cartelera, variosTitulos { return conDia ? "Cartelera · " + Dia.breve(proxima.inicio) : "Cartelera del día" }
         let p = proxima, fin = funciones.map(\.fin).max()!
         if p.inicio != fin { return "\(Dia.breve(p.inicio)) al \(Dia.breve(fin))" }
         let hora = Dia.hora(ahora)
@@ -50,11 +66,11 @@ struct Grupo: Identifiable, Hashable {
 
     /// Junta lo mismo en el mismo lugar, una película en varios cines y las actividades de un festival. Respeta el orden de llegada.
     /// Sin `ahora` nada se marca como terminado: así lo usa el historial.
-    static func juntar(_ lista: [Panorama], ahora: Date?, nuevosDesde: Date? = nil) -> [Grupo] {
+    static func juntar(_ lista: [Panorama], por: Por, ahora: Date?, nuevosDesde: Date? = nil) -> [Grupo] {
         var claves: [String] = []
         var grupos: [String: [Panorama]] = [:]
         for p in lista {
-            let clave = Self.clave(p)
+            let clave = Self.clave(p, por)
             if grupos[clave] == nil { claves.append(clave) }
             grupos[clave, default: []].append(p)
         }
@@ -62,22 +78,26 @@ struct Grupo: Identifiable, Hashable {
             let funciones = grupos[clave]!.sorted { ($0.inicio, $0.horas.first ?? "99") < ($1.inicio, $1.horas.first ?? "99") }
             let terminadas = ahora.map { ahora in Set(funciones.filter { $0.termino(ahora) }.map(\.id)) } ?? []
             let distintos = Set(funciones.map(\.titulo)).count > 1
-            return Grupo(nombre: distintos ? festival(funciones[0].titulo) ?? funciones[0].titulo : funciones[0].titulo,
+            let cartelera = clave.hasPrefix("cine|")
+            let lugares = Set(funciones.map(\.lugar))
+            return Grupo(nombre: clave.hasPrefix("festival|") ? funciones[0].festival! : cartelera && distintos ? (lugares.count == 1 ? funciones[0].lugar : cadena(funciones[0].lugar)) : funciones[0].titulo,
                          funciones: funciones, terminadas: terminadas,
-                         nuevo: nuevosDesde.map { desde in funciones.contains { ($0.agregado ?? .distantPast) > desde } } ?? false)
+                         nuevo: nuevosDesde.map { desde in funciones.contains { ($0.agregado ?? .distantPast) > desde } } ?? false,
+                         cartelera: cartelera)
         }
     }
 
-    private static func clave(_ p: Panorama) -> String {
+    private static func clave(_ p: Panorama, _ por: Por) -> String {
         func simple(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil) }
-        if let nombre = festival(p.titulo) { return "festival|" + simple(nombre) }
-        return simple(p.titulo) + "|" + (p.categoria == "Cine" ? "cine" : simple(p.lugar))
-    }
-
-    /// "Festival Teatro a Mil 2027" en "Festival Teatro a Mil 2027: La clausura del amor".
-    private static func festival(_ titulo: String) -> String? {
-        titulo.range(of: #"^[^:.|–-]*festival[^:.|–-]*[^:.|–\s-](?=\s*[:.|–-])"#, options: [.regularExpression, .caseInsensitive])
-            .map { String(titulo[$0]) }
+        let propia = simple(p.titulo) + "|" + simple(p.lugar)
+        switch por {
+        case .completo: return p.festival.map { "festival|" + $0 } ?? propia
+        case .lugar(let desde): return p.categoria == "Cine" ? propia + "|" + max(p.inicio, desde) : propia
+        case .dia(let desde):
+            let dia = "|" + max(p.inicio, desde)
+            if let festival = p.festival { return "festival|" + festival + dia }
+            return p.categoria == "Cine" ? "cine|" + cadena(p.lugar) + dia : propia
+        }
     }
 }
 
@@ -90,6 +110,13 @@ extension Panorama {
         let hora = Dia.calendario.dateComponents([.hour, .minute], from: ahora)
         guard partes.count == 2 else { return false }
         return partes[0] * 60 + partes[1] + (categoria == "Cine" ? 60 : 180) < hora.hour! * 60 + hora.minute!
+    }
+
+    /// "La clausura del amor" en vez de "Festival Teatro a Mil 2027: La clausura del amor".
+    var tituloEnFestival: String {
+        guard let festival = festival, let r = titulo.range(of: festival, options: [.caseInsensitive, .diacriticInsensitive]),
+              let corte = titulo[r.upperBound...].range(of: #"^[\s\d]*[:.|–-]+\s*(?=\S)"#, options: .regularExpression) else { return titulo }
+        return String(titulo[corte.upperBound...])
     }
 
     static func color(_ categoria: String) -> Color {
@@ -130,7 +157,7 @@ struct TarjetaView: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    PortadaView(panorama: grupo.portada, icono: 44, completa: grupo.portada.afiche == true)
+                    portada
                         .aspectRatio(0.8, contentMode: .fit)
                         .overlay(alignment: .topLeading) { tipo.padding(8) }
                         .overlay(alignment: .topTrailing) { estado.padding(8) }
@@ -147,6 +174,23 @@ struct TarjetaView: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// Una cartelera muestra cuatro de sus películas: así no se confunde con una sola.
+    @ViewBuilder private var portada: some View {
+        let imagenes = grupo.imagenes
+        if grupo.cartelera, imagenes.count == 4 {
+            VStack(spacing: 2) {
+                ForEach([0, 2], id: \.self) { i in
+                    HStack(spacing: 2) {
+                        PortadaView(panorama: imagenes[i], icono: 20, lado: 350)
+                        PortadaView(panorama: imagenes[i + 1], icono: 20, lado: 350)
+                    }
+                }
+            }
+        } else {
+            PortadaView(panorama: grupo.portada, icono: 44, completa: grupo.portada.afiche == true)
+        }
     }
 
     private var tipo: some View {
@@ -219,6 +263,45 @@ struct TarjetasView: View {
     }
 }
 
+/// Un festival en grande: su afiche, cuándo es y cuánto falta.
+struct DestacadoView: View {
+    let grupo: Grupo
+    let ahora: Date
+
+    private var falta: String {
+        let hoy = Dia.clave(ahora)
+        guard grupo.proxima.inicio > hoy, let a = Dia.fecha(hoy), let b = Dia.fecha(grupo.proxima.inicio) else { return "Ahora" }
+        let dias = Dia.calendario.dateComponents([.day], from: a, to: b).day ?? 0
+        return dias == 1 ? "Mañana" : "En \(dias) días"
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            PortadaView(panorama: grupo.portada, icono: 36, completa: grupo.portada.afiche == true)
+                .frame(width: 112, height: 140)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 6) {
+                Etiqueta(texto: falta, icono: "sparkles", fondo: Color(red: 0.72, green: 0.13, blue: 0.20))
+                Text(grupo.nombre).font(.headline).lineLimit(3).multilineTextAlignment(.leading)
+                Text([grupo.textoCuando(conDia: true, ahora: ahora), grupo.textoFunciones, grupo.textoLugar]
+                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).lineLimit(3).multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundColor(.white)
+        .padding(14)
+        .frame(width: 310, height: 168)
+        .background(
+            PortadaView(panorama: grupo.portada, icono: 0).blur(radius: 22, opaque: true).overlay(Color.black.opacity(0.55))
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
 /// Todas las funciones de un panorama; con una sola, se va directo a su ficha.
 struct GrupoView: View {
     let grupo: Grupo
@@ -233,13 +316,16 @@ struct GrupoView: View {
                         .frame(height: grupo.portada.afiche == true ? 420 : 240)
                     VStack(alignment: .leading, spacing: 8) {
                         Text(grupo.nombre).font(.title2.bold())
-                        Label(grupo.textoLugar, systemImage: "building.2")
+                        if grupo.cartelera { Label(Dia.titulo(max(grupo.proxima.inicio, Dia.clave(Date())), ahora: Date()), systemImage: "calendar") }
+                        if !grupo.textoLugar.isEmpty { Label(grupo.textoLugar, systemImage: "building.2") }
                         if !grupo.variosTitulos { Text(grupo.portada.descripcion).lineLimit(5).foregroundColor(.secondary) }
                     }
                     .padding(.horizontal)
-                    ForEach(Set(grupo.funciones.map(\.inicio)).sorted(), id: \.self) { dia in
-                        Text(Dia.titulo(dia, ahora: Date())).font(.headline).padding(.horizontal).padding(.top, 8)
-                        ForEach(grupo.funciones.filter { $0.inicio == dia }) { p in
+                    // Una cartelera es de un solo día: se ordena por cine. Lo demás, por día.
+                    let porCine = grupo.cartelera && grupo.lugares.count > 1
+                    ForEach(Set(grupo.funciones.map { porCine ? $0.lugar : $0.inicio }).sorted(), id: \.self) { bloque in
+                        Text(porCine ? bloque : Dia.titulo(bloque, ahora: Date())).font(.headline).padding(.horizontal).padding(.top, 8)
+                        ForEach(grupo.funciones.filter { (porCine ? $0.lugar : $0.inicio) == bloque }) { p in
                             NavigationLink { DetalleView(panorama: p) } label: { fila(p) }.buttonStyle(.plain)
                         }
                     }
@@ -253,13 +339,13 @@ struct GrupoView: View {
     private func fila(_ p: Panorama) -> some View {
         let pasada = grupo.terminadas.contains(p.id)
         let detalle = [grupo.variosTitulos && !p.horas.isEmpty ? p.horas.joined(separator: ", ") : nil,
-                       grupo.lugares.count > 1 ? p.lugar : nil, pasada ? "Ya fue" : p.textoPrecio].compactMap { $0 }
+                       grupo.lugares.count > 1 && !grupo.cartelera ? p.lugar : nil, pasada ? "Ya fue" : p.textoPrecio].compactMap { $0 }
         return HStack(spacing: 12) {
             if grupo.variosTitulos {
                 PortadaView(panorama: p, icono: 22).frame(width: 60, height: 60).clipShape(RoundedRectangle(cornerRadius: 10))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(grupo.variosTitulos ? p.titulo : p.textoHorario ?? "Horario por confirmar").font(.subheadline.bold())
+                Text(grupo.variosTitulos ? p.tituloEnFestival : p.textoHorario ?? "Horario por confirmar").font(.subheadline.bold())
                 Text(detalle.joined(separator: " · ")).font(.footnote).foregroundColor(.secondary)
             }
             Spacer(minLength: 0)

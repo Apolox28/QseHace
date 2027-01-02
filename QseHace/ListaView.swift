@@ -10,6 +10,8 @@ struct ListaView: View {
     @State private var enHistorial = false
     /// Se calculan aparte: filtrar miles de panoramas en cada dibujo trabaría la lista.
     @State private var secciones: [Filtro.Seccion]?
+    @State private var destacados: [Grupo] = []
+    @State private var lugarAbierto: String?
     @AppStorage(Ajuste.ocultas) private var ocultas = ""
     @AppStorage(Ajuste.seguidos) private var seguidos = ""
     @AppStorage(Ajuste.alAbrir) private var alAbrir = AlAbrir.todos
@@ -41,11 +43,13 @@ struct ListaView: View {
         if !pedido.filtro.busqueda.isEmpty { try? await Task.sleep(nanoseconds: 200_000_000) }
         guard !Task.isCancelled else { return }
         let todos = eventos
-        let nuevas = await Task.detached(priority: .userInitiated) {
-            pedido.filtro.secciones(todos, ciudades: Territorio.chile.ciudades, ahora: pedido.ahora)
+        let (nuevas, festivales) = await Task.detached(priority: .userInitiated) {
+            (pedido.filtro.secciones(todos, ciudades: Territorio.chile.ciudades, ahora: pedido.ahora),
+             pedido.filtro.destacados(todos, ciudades: Territorio.chile.ciudades, ahora: pedido.ahora))
         }.value
         guard !Task.isCancelled else { return }
         secciones = nuevas
+        destacados = festivales
     }
 
     var body: some View {
@@ -56,25 +60,30 @@ struct ListaView: View {
                     Label(aviso, systemImage: "wifi.slash")
                         .font(.footnote).foregroundColor(.secondary).filaLimpia()
                 }
+                if filtro.busqueda.isEmpty, !misLugares.isEmpty {
+                    franja("Tus lugares") {
+                        ForEach(misLugares, id: \.self) { lugar in
+                            Button { lugarAbierto = lugar } label: {
+                                VStack(spacing: 6) {
+                                    LogoView(lugar: lugar, url: almacen.publicacion?.logo(lugar)).frame(width: 76, height: 76)
+                                    Text(lugar).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
+                                }
+                                .frame(width: 92)
+                            }
+                        }
+                    }
+                }
+                if !destacados.isEmpty {
+                    franja("No te los pierdas") {
+                        ForEach(destacados) { g in Button { abierto = g } label: { DestacadoView(grupo: g, ahora: ahora) } }
+                    }
+                }
                 ForEach(secciones ?? []) { seccion in
                     Section {
-                        if seccion.id.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(alignment: .top, spacing: 12) {
-                                    ForEach(seccion.grupos) { g in
-                                        Button { abierto = g } label: { TarjetaView(grupo: g, conDia: true).frame(width: 150) }
-                                    }
-                                }
-                                .padding(.horizontal, 16)
-                            }
-                            .buttonStyle(.plain)
-                            .listRowSeparator(.hidden).listRowInsets(EdgeInsets())
-                        } else {
-                            TarjetasView(grupos: seccion.grupos) { abierto = $0 }
-                        }
+                        TarjetasView(grupos: seccion.grupos) { abierto = $0 }
                     } header: {
                         HStack {
-                            Text(seccion.id.isEmpty ? "Tus lugares" : Dia.titulo(seccion.id, ahora: ahora)).font(.title3.bold()).foregroundColor(.primary)
+                            Text(Dia.titulo(seccion.id, ahora: ahora)).font(.title3.bold()).foregroundColor(.primary)
                             Spacer()
                             Text("\(seccion.grupos.count)").font(.subheadline.bold()).foregroundColor(.secondary)
                                 .accessibilityLabel("\(seccion.grupos.count) panoramas")
@@ -101,6 +110,9 @@ struct ListaView: View {
             }
             .abre($abierto)
             // Un enlace dentro de la barra se cierra solo cuando la lista se actualiza.
+            .background(NavigationLink(isActive: Binding(get: { lugarAbierto != nil }, set: { if !$0 { lugarAbierto = nil } })) {
+                if let lugar = lugarAbierto { LugarView(lugar: lugar) }
+            } label: { EmptyView() }.hidden())
             .background(NavigationLink(isActive: $enHistorial) { HistorialView(zona: filtro.zona, vigentes: eventos) } label: { EmptyView() }.hidden())
             .searchable(text: $filtro.busqueda, prompt: "Actividad, lugar o comuna")
             .refreshable { await almacen.actualizar() }
@@ -133,6 +145,21 @@ struct ListaView: View {
             await almacen.actualizar()
             if let generado = almacen.publicacion?.generado { Novedades.marcarVisto(generado) }
         }
+    }
+
+    private var misLugares: [String] { Ajuste.lista(seguidos).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+
+    /// Una fila que se desliza hacia el lado.
+    private func franja<C: View>(_ titulo: String, @ViewBuilder _ contenido: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(titulo).font(.title3.bold()).padding(.horizontal, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) { contenido() }.padding(.horizontal, 16)
+            }
+        }
+        .padding(.vertical, 8)
+        .buttonStyle(.plain)
+        .listRowSeparator(.hidden).listRowInsets(EdgeInsets())
     }
 
     private var filtros: some View {
@@ -252,12 +279,13 @@ extension Panorama {
         }
     }
 
-    var textoPrecio: String {
+    /// nil cuando nadie informa el valor.
+    var textoPrecio: String? {
         if gratis == true { return "Gratis" }
         if let precio = precio {
             return "Desde $" + precio.formatted(.number.locale(Locale(identifier: "es_CL")))
         }
-        return gratis == false ? "Pago" : "Precio por confirmar"
+        return gratis == false ? "Pago" : nil
     }
 
     /// Hasta cuándo dura o a qué hora es; nil si la fuente no lo dice.

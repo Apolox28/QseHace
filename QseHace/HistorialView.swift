@@ -51,7 +51,7 @@ struct HistorialView: View {
                 && (texto.isEmpty || [p.titulo, p.lugar, p.comuna ?? ""].contains { $0.contiene(texto) })
         }
         return Dictionary(grouping: visibles) { $0.dia }
-            .map { dia, lista in Filtro.Seccion(id: dia, grupos: Grupo.juntar(lista.map { $0.panorama }, ahora: nil)) }
+            .map { dia, lista in Filtro.Seccion(id: dia, grupos: Grupo.juntar(lista.map { $0.panorama }, por: .dia(desde: dia), ahora: nil)) }
             .sorted { $0.id > $1.id }
     }
 

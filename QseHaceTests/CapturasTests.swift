@@ -52,17 +52,18 @@ final class CapturasTests: XCTestCase {
         try await capturar("4-detalle-instagram", detalle(deInstagram), alto: 1500, oscuro: true)
         try await capturar("5-detalle-pantalla-chica-letra-grande",
                            detalle(sinImagen).environment(\.sizeCategory, .accessibilityLarge), alto: 1600, ancho: 320)
-        UserDefaults.standard.set("Insomnia Teatro Condell|GAM", forKey: Ajuste.seguidos)
+        UserDefaults.standard.set("Insomnia Teatro Condell|GAM|Trotamundos|Cine Arte Viña del Mar", forKey: Ajuste.seguidos)
         defer { UserDefaults.standard.removeObject(forKey: Ajuste.seguidos) }
         try await capturar("17-lista-siguiendo", ListaView().environmentObject(agenda).environmentObject(almacen), alto: 1300, espera: 10)
-        let festival = Grupo.juntar(eventos, ahora: Date()).filter { $0.variosTitulos }.max { $0.funciones.count < $1.funciones.count }
-        let funciones = Grupo.juntar(eventos, ahora: Date()).filter { !$0.variosTitulos && $0.lugares.count == 1 && $0.portada.imagen != nil }.max { $0.funciones.count < $1.funciones.count }
-        for (nombre, grupo) in [("18-festival", festival), ("19-funciones", funciones)] {
+        let festival = Filtro().destacados(eventos, ciudades: [], ahora: Date()).first { $0.nombre.contains("VAM") }
+        let cartelera = Grupo.juntar(eventos, por: .dia(desde: hoy), ahora: Date()).first { $0.cartelera && $0.variosTitulos && ($0.nombre.contains("Insomnia") || $0.nombre.contains("Cine Arte")) }
+        let funciones = Grupo.juntar(eventos, por: .completo, ahora: Date()).filter { !$0.variosTitulos && $0.lugares.count == 1 && $0.portada.imagen != nil }.max { $0.funciones.count < $1.funciones.count }
+        for (nombre, grupo) in [("18-festival", festival), ("19-funciones", funciones), ("20-cartelera", cartelera)] {
             guard let grupo = grupo else { continue }
             try await capturar(nombre, NavigationView { GrupoView(grupo: grupo) }.navigationViewStyle(.stack).environmentObject(agenda), alto: 1300, espera: 8)
         }
         try await capturar("13-lugares", LugaresView().environmentObject(agenda).environmentObject(almacen))
-        try await capturar("14-un-lugar", NavigationView { LugarView(lugar: "GAM") }.navigationViewStyle(.stack)
+        try await capturar("14-un-lugar", NavigationView { LugarView(lugar: "Trotamundos") }.navigationViewStyle(.stack)
             .environmentObject(agenda).environmentObject(almacen))
         try await capturar("15-historial", NavigationView { HistorialView(zona: .region("Metropolitana"), vigentes: eventos) }.navigationViewStyle(.stack)
             .environmentObject(agenda), espera: 10)

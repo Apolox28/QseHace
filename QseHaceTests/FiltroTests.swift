@@ -46,9 +46,9 @@ final class FiltroTests: XCTestCase {
         let lista = [p("a", "2026-12-27"), p("z", "2026-12-27", lugar: "Insomnia"),
                      p("nuevo", "2027-01-20", comuna: "Valparaíso", lugar: "Insomnia", agregado: Dia.sumar(-1, a: ahora)),
                      p("antiguo", "2027-01-20", lugar: "Insomnia", agregado: Dia.sumar(-9, a: ahora))]
-        XCTAssertEqual(ids(lista) { $0.seguidos = ["Insomnia"] }, [["z", "antiguo", "nuevo"], ["a"]])
-        XCTAssertEqual(ids(lista) { $0.seguidos = ["Insomnia"]; $0.zona = .comuna("Santiago") }, [["z", "antiguo", "nuevo"], ["a"]])
-        XCTAssertEqual(ids(lista) { $0.seguidos = ["Insomnia"]; $0.cuando = .hoy }, [["z"], ["a"]])
+        XCTAssertEqual(ids(lista) { $0.seguidos = ["Insomnia"] }, [["z", "a"], ["antiguo", "nuevo"]])
+        XCTAssertEqual(ids(lista) { $0.seguidos = ["Insomnia"]; $0.zona = .comuna("Santiago") }, [["z", "a"], ["antiguo", "nuevo"]])
+        XCTAssertEqual(ids(lista) { $0.seguidos = ["Insomnia"]; $0.cuando = .hoy }, [["z", "a"]])
         XCTAssertEqual(Novedades.nuevas(lista, seguidos: ["Insomnia"], desde: Dia.sumar(-2, a: ahora)).mapValues { $0.map(\.id) },
                        ["Insomnia": ["nuevo"]])
         XCTAssertEqual(Ajuste.alternar("GAM", en: "GAM|Insomnia"), "Insomnia")
@@ -78,22 +78,33 @@ final class FiltroTests: XCTestCase {
     }
 
     func testFuncionesDeLoMismoVanJuntas() {
-        func f(_ id: String, _ titulo: String, _ dia: String, _ hora: String, categoria: String = "Teatro y danza", lugar: String = "GAM") -> Panorama {
+        func f(_ id: String, _ titulo: String, _ dia: String, _ hora: String, categoria: String = "Teatro y danza", lugar: String = "GAM", festival: String? = nil) -> Panorama {
             Panorama(id: id, titulo: titulo, descripcion: "", inicio: dia, fin: dia, horas: [hora], lugar: lugar, direccion: "",
                      comuna: "Santiago", region: "Metropolitana", gratis: false, precio: nil, categoria: categoria, imagen: nil,
-                     lat: nil, lon: nil, url: URL(string: "https://a.cl")!, fuente: "x")
+                     lat: nil, lon: nil, url: URL(string: "https://a.cl")!, fuente: "x", festival: festival)
         }
-        let grupos = Grupo.juntar([
+        let lista = [
             f("3", "Hermanas", "2026-12-29", "20:00"), f("1", "Hermanas", "2026-12-27", "19:00"), f("2", "HERMANAS", "2026-12-28", "20:00"),
             f("otra sala", "Hermanas", "2026-12-28", "20:00", lugar: "Teatro Mori"),
-            f("c1", "Duna", "2026-12-28", "20:00", categoria: "Cine", lugar: "Cine Uno"), f("c2", "Duna", "2026-12-28", "21:00", categoria: "Cine", lugar: "Cine Dos"),
-            f("t1", "Festival Teatro a Mil 2027: Lear", "2027-01-05", "20:00"), f("t2", "Festival Teatro a Mil 2027. Wuñelfe", "2027-01-06", "20:00", lugar: "Teatro Mori"),
-        ], ahora: ahora)
-        XCTAssertEqual(grupos.map { $0.funciones.map(\.id) }, [["1", "2", "3"], ["otra sala"], ["c1", "c2"], ["t1", "t2"]])
+            f("c1", "Duna", "2026-12-28", "20:00", categoria: "Cine", lugar: "Cine Uno"), f("c2", "Dracula", "2026-12-28", "21:00", categoria: "Cine", lugar: "Cine Uno"), f("c3", "Duna", "2026-12-29", "21:00", categoria: "Cine", lugar: "Cine Uno"),
+            f("k1", "Duna", "2026-12-28", "20:00", categoria: "Cine", lugar: "Cinemark Uno"), f("k2", "Duna", "2026-12-28", "21:00", categoria: "Cine", lugar: "Cinemark Dos"),
+            f("t1", "Festival Teatro a Mil 2027: Lear", "2027-01-05", "20:00", festival: "Festival Teatro a Mil"), f("t2", "Festival Teatro a Mil 2027. Wuñelfe", "2027-01-06", "20:00", lugar: "Teatro Mori", festival: "Festival Teatro a Mil"),
+        ]
+        let grupos = Grupo.juntar(lista, por: .dia(desde: "2026-12-27"), ahora: ahora)
+        XCTAssertEqual(grupos.map { $0.funciones.map(\.id) }, [["1", "2", "3"], ["otra sala"], ["c1", "c2"], ["c3"], ["k1", "k2"], ["t1"], ["t2"]])
         XCTAssertEqual(grupos[0].terminadas, ["1"])
         XCTAssertEqual(grupos[0].proxima.id, "2")
-        XCTAssertEqual(grupos[3].nombre, "Festival Teatro a Mil 2027")
-        XCTAssertEqual(grupos[2].textoLugar, "En 2 lugares")
+        XCTAssertEqual(grupos.map(\.nombre), ["Hermanas", "Hermanas", "Cine Uno", "Duna", "Duna", "Festival Teatro a Mil", "Festival Teatro a Mil"])
+        XCTAssertEqual(grupos[2].textoFunciones, "2 películas")
+        XCTAssertEqual(grupos[4].textoLugar, "En 2 cines")
+        // Arriba va el festival completo, aunque se mire solo un día.
+        var filtro = Filtro()
+        filtro.cuando = .hoy
+        let destacados = filtro.destacados(lista, ciudades: [], ahora: ahora)
+        XCTAssertEqual(destacados.map { $0.funciones.map(\.id) }, [["t1", "t2"]])
+        XCTAssertEqual(destacados[0].funciones.map(\.tituloEnFestival), ["Lear", "Wuñelfe"])
+        // En la página del lugar se ven las películas, no una cartelera cerrada.
+        XCTAssertEqual(Grupo.juntar(lista.filter { $0.lugar == "Cine Uno" }, por: .lugar(desde: "2026-12-27"), ahora: ahora).map(\.nombre), ["Duna", "Dracula", "Duna"])
     }
 
     func testFiltrosDeFecha() {

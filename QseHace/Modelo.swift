@@ -25,6 +25,8 @@ struct Panorama: Codable, Identifiable, Hashable {
     var agregado: Date?
     /// La imagen es un afiche que se lee bien: se muestra entero, sin recortar.
     var afiche: Bool?
+    /// Nombre del festival del que es parte.
+    var festival: String?
 }
 
 struct Publicacion: Codable {
@@ -32,6 +34,10 @@ struct Publicacion: Codable {
     let eventos: [Panorama]
     /// Todos los lugares conocidos, también los que hoy no anuncian nada.
     var lugares: [String]?
+    /// La foto de perfil de cada lugar.
+    var logos: [String: URL]?
+
+    func logo(_ lugar: String) -> URL? { logos?[lugar] ?? logos?[Grupo.cadena(lugar)] }
 
     static func leer(_ datos: Data) throws -> Publicacion {
         let lector = JSONDecoder()
@@ -166,14 +172,13 @@ struct Filtro: Hashable {
     var seguidos: Set<String> = []
 
     struct Seccion: Identifiable {
-        /// El día, o vacío para los lugares seguidos.
+        /// El día.
         let id: String
         let grupos: [Grupo]
         var panoramas: [Panorama] { grupos.flatMap(\.funciones) }
     }
 
     /// Una sección por día, partiendo por hoy. Lo que ya empezó y sigue vigente aparece hoy, y lo que hoy ya terminó va al final.
-    /// Antes de todo van los lugares seguidos, sean o no de la zona elegida.
     func secciones(_ todos: [Panorama], ciudades: [Territorio.Grupo], ahora: Date) -> [Seccion] {
         let hoy = Dia.clave(ahora)
         let rango: ClosedRange<String>
@@ -186,35 +191,40 @@ struct Filtro: Hashable {
         case .finde: rango = Dia.finde(desde: ahora)
         case .fecha(let f): rango = Dia.clave(f)...Dia.clave(f)
         }
-        let texto = busqueda.trimmingCharacters(in: .whitespaces)
-
         let visibles = todos.filter { p in
-            guard p.fin >= rango.lowerBound, p.inicio <= rango.upperBound,
-                  zona.incluye(p, ciudades: ciudades) || seguidos.contains(p.lugar),
-                  categorias.isEmpty ? !ocultas.contains(p.categoria) : categorias.contains(p.categoria) else { return false }
-            switch precio {
-            case .todo: break
-            case .gratis: if p.gratis != true { return false }
-            case .pago: if p.gratis != false { return false }
-            }
-            return texto.isEmpty || [p.titulo, p.lugar, p.comuna ?? "", p.descripcion]
-                .contains { $0.contiene(texto) }
+            p.fin >= rango.lowerBound && p.inicio <= rango.upperBound && pasa(p, ciudades: ciudades)
         }
-        let suyos = Grupo.juntar(visibles.filter { seguidos.contains($0.lugar) }, ahora: ahora, nuevosDesde: Dia.sumar(-3, a: ahora))
-        let otros = Grupo.juntar(visibles.filter { !seguidos.contains($0.lugar) }, ahora: ahora)
-        func dia(_ g: Grupo) -> String { max(g.proxima.inicio, rango.lowerBound) }
-        let porDia = Dictionary(grouping: otros, by: dia)
-            .map { Seccion(id: $0.key, grupos: $0.value.sorted { Self.orden($0) < Self.orden($1) }) }
+        let grupos = Grupo.juntar(visibles, por: .dia(desde: rango.lowerBound), ahora: ahora, nuevosDesde: Dia.sumar(-3, a: ahora))
+        return Dictionary(grouping: grupos) { max($0.proxima.inicio, rango.lowerBound) }
+            .map { Seccion(id: $0.key, grupos: $0.value.sorted { orden($0) < orden($1) }) }
             .sorted { $0.id < $1.id }
-        guard !suyos.isEmpty else { return porDia }
-        return [Seccion(id: "", grupos: suyos.sorted { a, b in
-            a.yaFue == b.yaFue && dia(a) != dia(b) ? dia(a) < dia(b) : Self.orden(a) < Self.orden(b)
-        })] + porDia
     }
 
-    /// Primero lo que solo ocurre ese día, luego lo que dura más, después la cartelera de cine y al final lo que ya fue.
-    private static func orden(_ g: Grupo) -> (Int, String, String) {
+    /// Los festivales que vienen, aunque falten semanas: no dependen del día elegido.
+    func destacados(_ todos: [Panorama], ciudades: [Territorio.Grupo], ahora: Date) -> [Grupo] {
+        let hoy = Dia.clave(ahora)
+        return Grupo.juntar(todos.filter { $0.festival != nil && $0.fin >= hoy && pasa($0, ciudades: ciudades) }, por: .completo, ahora: ahora)
+            .filter { !$0.yaFue }
+            .sorted { ($0.proxima.inicio, $0.nombre) < ($1.proxima.inicio, $1.nombre) }
+    }
+
+    /// Todo menos la fecha.
+    private func pasa(_ p: Panorama, ciudades: [Territorio.Grupo]) -> Bool {
+        guard zona.incluye(p, ciudades: ciudades) || seguidos.contains(p.lugar),
+              categorias.isEmpty ? !ocultas.contains(p.categoria) : categorias.contains(p.categoria) else { return false }
+        switch precio {
+        case .todo: break
+        case .gratis: if p.gratis != true { return false }
+        case .pago: if p.gratis != false { return false }
+        }
+        let texto = busqueda.trimmingCharacters(in: .whitespaces)
+        return texto.isEmpty || [p.titulo, p.lugar, p.comuna ?? "", p.descripcion, p.festival ?? ""]
+            .contains { $0.contiene(texto) }
+    }
+
+    /// Primero lo de los lugares seguidos y lo que solo ocurre ese día, luego lo que dura más, después la cartelera de cine y al final lo que ya fue.
+    private func orden(_ g: Grupo) -> (Int, String, String) {
         let p = g.proxima
-        return (g.yaFue ? 3 : p.categoria == "Cine" ? 2 : p.inicio == p.fin ? 0 : 1, p.horas.first ?? "99", g.nombre)
+        return (g.yaFue ? 3 : !g.lugares.isDisjoint(with: seguidos) ? -1 : p.categoria == "Cine" ? 2 : p.inicio == p.fin ? 0 : 1, p.horas.first ?? "99", g.nombre)
     }
 }
