@@ -435,7 +435,7 @@ const SITIOS = JSON.parse(readFileSync(new URL("sitios.json", import.meta.url), 
 /** De la ficha de un espacio cultural a panoramas: la fecha va cerca del título; si no, en el texto. */
 export function leerFicha({ titulo, cuerpo, publicado, sede, imagen }, hoy) {
   if (/convocatoria|postula|licitaci[oó]n|suspendid|cancelad/i.test(titulo)) return [];
-  const limpio = conFechas(cuerpo.replace(/INICIO:? ([\d./-]+) T[ÉE]RMINO:? /i, "$1 al ").replace(new RegExp(`(${MESES.join("|")})(\\p{L}*) (\\d{1,2}), (20\\d\\d)`, "giu"), "$3 de $1$2 $4"), publicado);
+  const limpio = conFechas(cuerpo.replace(new RegExp(`(\\d{1,2})-(${MESES.join("|")})(\\p{L}*)-(20\\d\\d)`, "giu"), "$1 de $2$3 $4").replace(/INICIO:? ([\d./-]+) T[ÉE]RMINO:? /i, "$1 al ").replace(new RegExp(`(${MESES.join("|")})(\\p{L}*) (\\d{1,2}), (20\\d\\d)`, "giu"), "$3 de $1$2 $4"), publicado);
   const vigentes = (s) => tramos(s, publicado).map((f) => {
     // "9 de agosto" sin año, publicado en diciembre, es del año siguiente.
     const mas = (d) => +d.slice(0, 4) + 1 + d.slice(4);
@@ -461,7 +461,9 @@ export function leerFicha({ titulo, cuerpo, publicado, sede, imagen }, hoy) {
 const deTribe = (eventos, sede) => eventos.map((e) => {
   const descripcion = texto(e.description);
   const titulo = texto(e.title);
-  return { titulo, descripcion: descripcion.slice(0, 1500), inicio: e.start_date.slice(0, 10), fin: finDe(e.start_date, e.end_date), horas: e.all_day ? [] : horas(e.start_date.slice(11, 16)), lugar: texto(e.venue?.venue) || sede.split(",")[0], direccion: sede, ...comunaDe(sede), ...precioDe(texto(e.cost) || descripcion), categoria: categoriaDe(titulo, descripcion.slice(0, 600), "teatro"), imagen: e.image?.url ?? null, ...punto(), url: e.url };
+  // Una agenda regional dice el recinto en cada ficha; un teatro, siempre el mismo.
+  const donde = sede || [e.venue?.venue, e.venue?.address, e.venue?.city].filter(Boolean).map(texto).join(", ");
+  return { titulo, descripcion: descripcion.slice(0, 1500), inicio: e.start_date.slice(0, 10), fin: finDe(e.start_date, e.end_date), horas: e.all_day ? [] : horas(e.start_date.slice(11, 16)), lugar: texto(e.venue?.venue) || donde.split(",")[0], direccion: donde, ...comunaDe(donde), ...precioDe(texto(e.cost) || descripcion), categoria: categoriaDe(titulo, (e.categories ?? []).map((x) => x.name).join(" "), descripcion.slice(0, 600), sede && "teatro"), imagen: e.image?.url ?? null, ...punto(), url: e.url };
 });
 
 export async function espaciosCulturales({ previos, hoy, maxPaginas }) {
@@ -469,7 +471,17 @@ export async function espaciosCulturales({ previos, hoy, maxPaginas }) {
     const origen = new URL(api).origin;
     const suyos = previos.filter((e) => e.url.startsWith(origen));
     try {
-      if (api.includes("/tribe/")) return deTribe(JSON.parse(await bajar(`${api}?per_page=50&start_date=${hoy}`)).events, sede);
+      if (api.includes("/tribe/")) {
+        const todos = [];
+        for (let pagina = 1, total = 1; pagina <= Math.min(total, 10); pagina++) {
+          const j = JSON.parse(await bajar(`${api}?per_page=50&start_date=${hoy}&page=${pagina}`));
+          todos.push(...j.events);
+          total = j.total_pages;
+        }
+        const eventos = deTribe(todos, sede).filter((e) => e.comuna);
+        console.log(`  ${origen}: ${eventos.length} de ${todos.length}`);
+        return eventos;
+      }
       const entradas = JSON.parse(await bajar(`${api}?per_page=${maxPaginas ?? 25}&after=${sumarDias(hoy, -200)}T00:00:00&_embed=wp:featuredmedia`));
       const tarjetas = entradas.map((x) => ({ url: x.link, resumen: x.modified, titulo: texto(x.title.rendered), publicado: x.date.slice(0, 10), sede, imagen: x._embedded?.["wp:featuredmedia"]?.[0]?.source_url }));
       const eventos = await conFichas(tarjetas, suyos, async (t) => {
