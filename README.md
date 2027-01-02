@@ -53,7 +53,7 @@
 
 ## De dónde salen
 
-De ticketeras, cines, espacios culturales, prensa y 256 cuentas de Instagram. También se leen las fechas y horas escritas en los afiches. La app descarga los panoramas nuevos sin que tengas que actualizarla.
+De ticketeras, cines, espacios culturales, prensa y 321 cuentas de Instagram. También se leen las fechas y horas escritas en los afiches. La app descarga los panoramas nuevos sin que tengas que actualizarla.
 
 ¿Quieres ver cómo funciona por dentro o agregar un lugar? Lee la [guía de desarrollo](docs/DESARROLLO.md).
 
