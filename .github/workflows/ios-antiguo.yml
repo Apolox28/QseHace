@@ -1,0 +1,40 @@
+name: Probar en iOS antiguos
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ios: ["15.5", "16.4"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Simulador con iOS ${{ matrix.ios }}
+        run: |
+          xcodebuild -version
+          xcodebuild -downloadPlatform iOS -buildVersion ${{ matrix.ios }} | tail -3
+          xcrun simctl list runtimes
+          runtime=$(xcrun simctl list runtimes -j | jq -r '.runtimes[] | select(.version | startswith("${{ matrix.ios }}")) | .identifier' | head -1)
+          id=$(xcrun simctl create viejo com.apple.CoreSimulator.SimDeviceType.iPhone-13 "$runtime")
+          echo "id=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+      - name: Pruebas
+        run: xcodebuild test -derivedDataPath pruebas -project QseHace.xcodeproj -scheme QseHace -destination "platform=iOS Simulator,id=$id"
+      - name: App real
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p /tmp/capturas
+          xcrun simctl install "$id" pruebas/Build/Products/Debug-iphonesimulator/QseHace.app
+          # Como alguien que ya la usa: región elegida y lugares seguidos.
+          xcrun simctl spawn "$id" defaults write com.qsehace.app zona -data "$(printf '{"region":{"_0":"Valparaíso"}}' | xxd -p | tr -d '\n')"
+          xcrun simctl spawn "$id" defaults write com.qsehace.app seguidos "Insomnia Teatro Condell|Trotamundos"
+          xcrun simctl launch "$id" com.qsehace.app
+          for s in 5 20 40; do sleep 15; xcrun simctl io "$id" screenshot /tmp/capturas/0-app-$s.png; done
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: "ios-${{ matrix.ios }}", path: /tmp/capturas }
