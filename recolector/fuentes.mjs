@@ -693,7 +693,7 @@ const RELLENO = new RegExp(`${DIA}|\\b(?:hoy|mañana|este|esta|estos|atenci[oó]
 
 /** El nombre dentro de una línea, o nada si solo trae fecha, hora o un saludo. */
 // "Desliza y entérate" o "¿Nos juntamos a bailar?" no dicen qué hay: el nombre está más abajo o en el afiche.
-const SALUDO = /^[^\p{L}]*(?:desliza|repost|te enteraste|mi gente|qu[eé] (?:manera|ganas|lind|buen|mejor)|nos (?:juntamos|vemos|encontramos|vamos)|sorpresa|[uú]ltim[oa]s? (?:funci|cupos|entradas|semana|d[ií]as)|se viene|se graba|ya (?:viene|llega|est|tenemos|falta|comen)|llegamos|hol[aie]|atenci|amig[oa@]|familia|vecin|comunidad|feliz|comen[cz]|empez|partimos|arranc|prep[aá]r|no (?:te|se) (?:lo )?pierdan?|te (?:esperamos|invitamos|contamos)|l[oae]s (?:esperamos|invitamos)|agenda(?:te)?(?!\p{L} cultural)|save the date|anota|s[uú]mate|ven (?:a|y)|quedan|falta|seguimos|cerramos|este (?:verano|fin|s[aá]bado|viernes)|primera meta|una historia|una colaboraci|qui[eé]n|sab[ií]as|list[oa]s|sold out|agotad|porque)|\?\s*$/iu;
+const SALUDO = /^[^\p{L}]*(?:si (?:quieres|tienes)|les informamos|con el cariño|durante las (?:fiestas|vacaciones)|es temporada|se (?:nos va|acerca)|despid|anoche|lleg[oó] el (?:primer|descuento)|no necesitas|invitamos a|la municipalidad|este (?:proyecto|[uú]ltimo)|cu[aá]nt[ao]s|bienvenid|con (?:el|la) |desliza|repost|te enteraste|mi gente|qu[eé] (?:manera|ganas|lind|buen|mejor)|nos (?:juntamos|vemos|encontramos|vamos)|sorpresa|[uú]ltim[oa]s? (?:funci|cupos|entradas|semana|d[ií]as)|se viene|se graba|ya (?:viene|llega|est|tenemos|falta|comen)|llegamos|hol[aie]|atenci|amig[oa@]|familia|vecin|comunidad|feliz|comen[cz]|empez|partimos|arranc|prep[aá]r|no (?:te|se) (?:lo )?pierdan?|te (?:esperamos|invitamos|contamos)|l[oae]s (?:esperamos|invitamos)|agenda(?:te)?(?!\p{L} cultural)|save the date|anota|s[uú]mate|ven (?:a|y)|quedan|falta|seguimos|cerramos|este (?:verano|fin|s[aá]bado|viernes)|primera meta|una historia|una colaboraci|qui[eé]n|sab[ií]as|list[oa]s|sold out|agotad|porque)|\?\s*$/iu;
 
 function nombreEn(linea) {
   if (ETIQUETA.test(linea)) return null;
@@ -706,6 +706,9 @@ function nombreEn(linea) {
 
 /** Lo que va justo sobre la fecha ("RECITAL DE PIANO / 26 de enero"), lo que va entre comillas o la primera línea con sentido. */
 function tituloDe(todas, tieneFecha, estricto) {
+  // "Sonata otoñal (1978), dirigida por…": el nombre de la película va antes del año.
+  const pelicula = todas.slice(0, 5).map((l) => l.match(/^[^\p{L}\d¡¿]*(.{2,60}?)["”»]?\s*\((?:[^()]{2,40}, )?(?:19|20)\d\d\)/u)?.[1]).find(Boolean);
+  if (pelicula) return pelicula.replace(/^(?:estreno|hoy|preestreno):\s*["“«]?/i, "").trim();
   const lineas = estricto ? todas.slice(0, 5).filter((l) => !SALUDO.test(l)) : todas;
   const i = lineas.findIndex((l) => l.length <= 70 && tieneFecha(l));
   const previa = i > 0 && lineas[i - 1].length <= 80 && !/[.:!?…]\s*$/.test(sinAdornos(lineas[i - 1])) ? nombreEn(lineas[i - 1]) : null;

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { tramos, comunaDe, comunaAlFinal, regionDe, horas, texto, categoriaDe, finDe, punto, describir } from "./util.mjs";
 import { leerTexto, leerFicha } from "./fuentes.mjs";
 import { esAfiche } from "./afiches.mjs";
-import { limpiar, sumar, archivar, urlSegura, tituloLimpio } from "./recolector.mjs";
+import { limpiar, sumar, archivar, urlSegura, tituloLimpio, esElMismo } from "./recolector.mjs";
 
 const HOY = "2026-12-27";
 const dia = (d) => ({ inicio: d, fin: d });
@@ -204,4 +204,11 @@ test("festivales, carteleras y precios escritos", async () => {
   const html = "<li>9 de enero, 10:00: Trilla a Yegua Suelta, sede El Peley.</li><li>10 de enero: Festival del Lago.</li><li>7 de febrero, 16:00: Fiesta del Vino, plaza.</li>";
   const f = leerFiesta({ titulo: "Verano Quillón 2027: calendario", html, publicado: "2026-12-31" }, "2027-01-01");
   assert.deepEqual(f.map((x) => [x.inicio, x.horas[0], x.titulo, x.lugar]), [["2027-01-09", "10:00", "Trilla a Yegua Suelta", "sede El Peley"], ["2027-01-10", undefined, "Festival del Lago", "Quillón"], ["2027-02-07", "16:00", "Fiesta del Vino", "plaza"]]);
+});
+
+test("la apertura de puertas y el comienzo del show son el mismo panorama; dos obras de la misma sala, no", () => {
+  const e = (fuente, titulo, hora) => ({ fuente, titulo, descripcion: "", inicio: "2027-01-15", comuna: "Valparaíso", lugar: "Trotamundos", categoria: "Música", horas: [hora] });
+  assert.ok(esElMismo(e("Espacios culturales", "Bronko Yotte — VAM 2027 en Valparaíso", "22:00"), e("Pindoor", "Bronko Yotte VAM 2027", "21:00")));
+  assert.ok(!esElMismo(e("Espacios culturales", "Bronko Yotte", "22:00"), e("Pindoor", "Sonora de Llegar", "21:00")));
+  assert.ok(!esElMismo(e("Espacios culturales", "Bronko Yotte", "22:00"), e("Pindoor", "Bronko Yotte", "16:00")));
 });

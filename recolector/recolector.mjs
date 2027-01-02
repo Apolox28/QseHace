@@ -67,7 +67,10 @@ export function esElMismo(a, b) {
     const hallados = [...nombre].filter((p) => escrito.has(p)).length;
     if (hallados >= 2 && hallados / nombre.size >= 0.4) return true;
   }
-  if (a.horas.length && b.horas.length && !a.horas.some((h) => b.horas.includes(h))) return false;
+  // En la misma sala, una fuente da la apertura de puertas y otra el comienzo del show.
+  const margen = normal(a.lugar) === normal(b.lugar) ? 120 : 0;
+  const minutos = (h) => h.slice(0, 2) * 60 + +h.slice(3);
+  if (a.horas.length && b.horas.length && !a.horas.some((h) => b.horas.some((i) => Math.abs(minutos(h) - minutos(i)) <= margen))) return false;
   const [x, y] = [palabras(a.titulo), palabras(b.titulo)];
   const comunes = [...x].filter((p) => y.has(p)).length;
   const menor = Math.min(x.size, y.size);
