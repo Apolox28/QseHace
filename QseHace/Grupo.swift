@@ -114,8 +114,12 @@ extension Panorama {
 
     /// "La clausura del amor" en vez de "Festival Teatro a Mil 2027: La clausura del amor".
     var tituloEnFestival: String {
-        guard let festival = festival, let r = titulo.range(of: festival, options: [.caseInsensitive, .diacriticInsensitive]),
-              let corte = titulo[r.upperBound...].range(of: #"^[\s\d]*[:.|–-]+\s*(?=\S)"#, options: .regularExpression) else { return titulo }
+        guard let festival = festival else { return titulo }
+        guard let r = titulo.range(of: festival, options: [.caseInsensitive, .diacriticInsensitive]),
+              let corte = titulo[r.upperBound...].range(of: #"^[\s\d]*[:.|–-]+\s*(?=\S)"#, options: .regularExpression) else {
+            // "Nano Stern | Inauguración Vam 2027"
+            return titulo.components(separatedBy: " | ")[0]
+        }
         return String(titulo[corte.upperBound...])
     }
 
@@ -159,7 +163,6 @@ struct TarjetaView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     portada
                         .aspectRatio(0.8, contentMode: .fit)
-                        .overlay(alignment: .topLeading) { tipo.padding(8) }
                         .overlay(alignment: .topTrailing) { estado.padding(8) }
                         .overlay(alignment: .bottomLeading) {
                             if let texto = grupo.textoFunciones { Etiqueta(texto: texto, icono: "square.stack.fill", fondo: .black.opacity(0.78)).padding(8) }
@@ -194,8 +197,8 @@ struct TarjetaView: View {
     }
 
     private var tipo: some View {
-        Image(systemName: grupo.proxima.icono).font(.footnote.bold()).foregroundColor(.white)
-            .frame(width: 30, height: 30)
+        Image(systemName: grupo.proxima.icono).font(.system(size: 10, weight: .bold)).foregroundColor(.white)
+            .frame(width: 20, height: 20)
             .background(Circle().fill(Panorama.color(grupo.proxima.categoria)))
             .accessibilityLabel(grupo.proxima.categoria)
     }
@@ -203,16 +206,20 @@ struct TarjetaView: View {
     @ViewBuilder private var estado: some View {
         if grupo.yaFue {
             Etiqueta(texto: "Ya fue", icono: nil, fondo: .black.opacity(0.78))
-        } else if grupo.nuevo {
-            Etiqueta(texto: "Nuevo", icono: nil, fondo: Color(red: 0.72, green: 0.13, blue: 0.20))
         } else if let precio = grupo.textoPrecio {
             Etiqueta(texto: precio, icono: nil, fondo: precio == "Gratis" ? Color(red: 0, green: 0.42, blue: 0.2) : .black.opacity(0.78))
+        } else if grupo.nuevo {
+            Etiqueta(texto: "Nuevo", icono: nil, fondo: Color(red: 0.72, green: 0.13, blue: 0.20))
         }
     }
 
     @ViewBuilder private var textos: some View {
-        if let cuando = grupo.textoCuando(conDia: conDia) {
-            Text(cuando).font(.caption.weight(.semibold)).foregroundColor(.accentColor).lineLimit(1)
+        // El tipo va junto a la fecha y no sobre la imagen: así no tapa el afiche.
+        HStack(spacing: 5) {
+            tipo
+            if let cuando = grupo.textoCuando(conDia: conDia) {
+                Text(cuando).font(.caption.weight(.semibold)).foregroundColor(.accentColor).lineLimit(1)
+            }
         }
         Text(grupo.nombre).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.leading)
         Text(grupo.textoLugar).font(.caption).foregroundColor(.secondary).lineLimit(1)
@@ -310,19 +317,19 @@ struct GrupoView: View {
         if grupo.funciones.count == 1 {
             DetalleView(panorama: grupo.funciones[0])
         } else {
+            // Una cartelera es de un solo día: se ordena por cine. Lo demás, por día.
+            let porCine = grupo.cartelera && grupo.lugares.count > 1
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     PortadaView(panorama: grupo.portada, completa: grupo.portada.afiche == true, lado: 1100)
                         .frame(height: grupo.portada.afiche == true ? 420 : 240)
                     VStack(alignment: .leading, spacing: 8) {
                         Text(grupo.nombre).font(.title2.bold())
-                        if grupo.cartelera { Label(Dia.titulo(max(grupo.proxima.inicio, Dia.clave(Date())), ahora: Date()), systemImage: "calendar") }
+                        if porCine { Label(Dia.titulo(max(grupo.proxima.inicio, Dia.clave(Date())), ahora: Date()), systemImage: "calendar") }
                         if !grupo.textoLugar.isEmpty { Label(grupo.textoLugar, systemImage: "building.2") }
                         if !grupo.variosTitulos { Text(grupo.portada.descripcion).lineLimit(5).foregroundColor(.secondary) }
                     }
                     .padding(.horizontal)
-                    // Una cartelera es de un solo día: se ordena por cine. Lo demás, por día.
-                    let porCine = grupo.cartelera && grupo.lugares.count > 1
                     ForEach(Set(grupo.funciones.map { porCine ? $0.lugar : $0.inicio }).sorted(), id: \.self) { bloque in
                         Text(porCine ? bloque : Dia.titulo(bloque, ahora: Date())).font(.headline).padding(.horizontal).padding(.top, 8)
                         ForEach(grupo.funciones.filter { (porCine ? $0.lugar : $0.inicio) == bloque }) { p in

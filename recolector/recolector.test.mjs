@@ -188,3 +188,20 @@ test("la cartelera y el afiche de la misma función quedan en una sola ficha", (
   const expo = (titulo) => e({ titulo, url: "https://www.instagram.com/p/" + titulo.length + "/", fuente: "Redes y prensa", categoria: "Arte y museos", horas: [] });
   assert.equal(ficha([expo("Oda al bolero"), expo("Oda al bolero: memoria, amor y nostalgia"), expo("Otra muestra distinta")]).length, 2);
 });
+
+test("festivales, carteleras y precios escritos", async () => {
+  const { marcarFestivales, conArtistas, sinLugar } = await import("./recolector.mjs");
+  const { precioEscrito, leerFiesta } = await import("./fuentes.mjs");
+  const e = (titulo, lugar = "GAM") => ({ titulo, lugar });
+  const lista = marcarFestivales([e("Nano Stern | Inauguración Vam 2027"), e("Side Show Norte 2027: A"), e("Side Show Norte 2027: B"), e("Side Show Norte 2027: C"), e("Gira 2027 - Uno"), e("Hamlet")]);
+  assert.deepEqual(lista.map((x) => x.festival), ["Festival VAM", ...Array(3).fill("Side Show Norte 2027"), undefined, undefined]);
+  assert.equal(conArtistas("Vam 2027 en Viña Stage | Jueves", "SHOWCASES Tom D (Chile). Rock. Luna Roja (Lima, Perú). Pop."), "Tom D + Luna Roja | Vam 2027");
+  assert.equal(conArtistas("Hamlet", "Ana (Chile)."), "Hamlet");
+  assert.equal(sinLugar("CHICARICA EN TEATRO MONTEALEGRE DE VALPARAISO", "Teatro Montealegre"), "CHICARICA");
+  assert.deepEqual(precioEscrito("Entradas en passline"), { gratis: false, precio: null });
+  assert.deepEqual(precioEscrito("Ingreso liberado"), { gratis: true, precio: null });
+  assert.deepEqual(precioEscrito("Te esperamos"), { gratis: null, precio: null });
+  const html = "<li>9 de enero, 10:00: Trilla a Yegua Suelta, sede El Peley.</li><li>10 de enero: Festival del Lago.</li><li>7 de febrero, 16:00: Fiesta del Vino, plaza.</li>";
+  const f = leerFiesta({ titulo: "Verano Quillón 2027: calendario", html, publicado: "2026-12-31" }, "2027-01-01");
+  assert.deepEqual(f.map((x) => [x.inicio, x.horas[0], x.titulo, x.lugar]), [["2027-01-09", "10:00", "Trilla a Yegua Suelta", "sede El Peley"], ["2027-01-10", undefined, "Festival del Lago", "Quillón"], ["2027-02-07", "16:00", "Fiesta del Vino", "plaza"]]);
+});

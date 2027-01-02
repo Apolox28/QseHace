@@ -201,6 +201,13 @@ export function sinLugar(titulo, lugar) {
   return titulo;
 }
 
+/** "Vam 2027" a secas no dice quién toca: los nombres están en la descripción, como "Alma Pájara (Valparaíso, Chile)". */
+export function conArtistas(titulo, descripcion) {
+  const festival = titulo.match(/^(?!festival).{2,30}? 20\d\d(?= en |\s*\||$)/iu)?.[0];
+  const nombres = festival ? [...descripcion.replace(/^.*?SHOWCASES /s, "").matchAll(/(?:^|[.!] )(\p{Lu}[^.()!]{2,40}) \([^()]*(?:Chile|Argentina|Espa[nñ]a|M[eé]xico|Per[uú]|Colombia|Uruguay|Brasil|Ecuador|Bolivia)\)/gu)].map((m) => m[1].trim()) : [];
+  return nombres.length ? `${[...new Set(nombres)].slice(0, 3).join(" + ")} | ${festival}` : titulo;
+}
+
 const DIAS_HISTORIAL = 90;
 
 /** Lo que ya pasó, de lo más reciente a lo más antiguo. */
@@ -222,7 +229,7 @@ export function limpiar(eventos, hoy) {
   }
   for (const original of eventos) {
     const lugar = lugarUnico(original.lugar, original.comuna);
-    const e = { ...original, lugar: nombres.get(normal(lugar)) ?? lugar };
+    const e = { ...original, titulo: conArtistas(original.titulo, original.descripcion), lugar: nombres.get(normal(lugar)) ?? lugar };
     const url = urlSegura(e.url);
     if (!e.titulo || e.fin < hoy || !url || NO_ES.test(e.titulo)) continue;
     const id = hash([normal(e.titulo), e.inicio, normal(e.lugar || e.comuna || "")].join("|"));
@@ -250,7 +257,9 @@ async function completarImagenes(eventos) {
     for (let url; (url = urls.pop()); )
       sirve.set(url, await fetch(url, { signal: AbortSignal.timeout(20000) }).then(async (r) => (await r.body?.cancel(), ![403, 404, 410].includes(r.status)), () => true));
   }));
-  for (const e of eventos) if (e.imagen && !sirve.get(e.imagen)) Object.assign(e, { imagen: null, afiche: false });
+  // La imagen de relleno de una boletería no es la del panorama.
+  const deRelleno = (e) => /^\W*(?:passline|portaltickets|portaldisc)\W*$/i.test(textoDelAfiche(e).trim());
+  for (const e of eventos) if (e.imagen && (!sirve.get(e.imagen) || deRelleno(e))) Object.assign(e, { imagen: null, afiche: false });
   const porNombre = new Map(eventos.filter((e) => e.imagen).map((e) => [normal(e.titulo) + e.comuna, e]));
   for (const e of eventos) {
     const otro = e.imagen ? null : porNombre.get(normal(e.titulo) + e.comuna);
