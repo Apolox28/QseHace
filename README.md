@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Apolox28/QseHace/releases/latest/download/QseHace.ipa"><b>⬇️ Descargar QseHace.ipa</b></a>
+  <a href="https://github.com/Apolox28/QseHace/releases/download/v1.3/QseHace-1.3.ipa"><b>⬇️ Descargar QseHace-1.3.ipa</b></a>
   &nbsp;·&nbsp; iOS 15 o superior
 </p>
 
@@ -23,7 +23,7 @@
 
 ## Instalar
 
-1. Descarga **[QseHace.ipa](https://github.com/Apolox28/QseHace/releases/latest/download/QseHace.ipa)** desde el iPhone.
+1. Descarga **[QseHace-1.3.ipa](https://github.com/Apolox28/QseHace/releases/download/v1.3/QseHace-1.3.ipa)** desde el iPhone.
 2. Ábrelo con **TrollStore** y pulsa *Install*.
 
 ¿No tienes TrollStore? Instálala con Sideloadly o AltStore.
